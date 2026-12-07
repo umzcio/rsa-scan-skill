@@ -2,6 +2,7 @@ package code
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -48,5 +49,27 @@ func TestDetectDepsTable(t *testing.T) {
 func TestDetectDepsIgnoresOtherKinds(t *testing.T) {
 	if got := DetectDeps(File{Kind: "source:go", Data: []byte("golang.org/x/crypto v1.0.0")}); got != nil {
 		t.Fatal(got)
+	}
+}
+
+func TestDetectDepsScrubsCredentialVersions(t *testing.T) {
+	data := "{\n \"jose\": \"git+https://user:ghp_abc123@github.com/org/jose.git\",\n \"node-forge\": \"https://user:pass@host/x.tgz\",\n \"jsonwebtoken\": \"^9.0.0\"\n}\n"
+	got := DetectDeps(File{Rel: "package.json", Kind: "manifest:npm", Data: []byte(data)})
+	if len(got) != 3 {
+		t.Fatalf("%+v", got)
+	}
+	for _, g := range got[:2] {
+		all := g.Evidence + g.Attrs["version"] + g.Attrs["library"]
+		for _, secret := range []string{"ghp_abc123", "user:pass", "pass@"} {
+			if strings.Contains(all, secret) {
+				t.Errorf("leaked %q in %+v", secret, g)
+			}
+		}
+		if !strings.Contains(g.Attrs["version"], "://[REDACTED]@") {
+			t.Errorf("version %q", g.Attrs["version"])
+		}
+	}
+	if got[2].Attrs["version"] != "^9.0.0" || got[0].Attrs["library"] != "jose" {
+		t.Errorf("%+v", got)
 	}
 }

@@ -20,7 +20,7 @@ var (
 	sshHostAlgRe  = regexp.MustCompile(`(?i)^\s*HostKeyAlgorithms[\s=]+([^\s#]+)`)
 	sshHostKeyRe  = regexp.MustCompile(`(?i)^\s*HostKey[\s=]+([^\s#]+)`)
 	jwtRe         = regexp.MustCompile(`["']?\b(?:alg|algorithm|jwt_algorithm)["']?\s*[:=]\s*["'](?:(RS|PS|ES)(256|384|512)|(EdDSA))["']`)
-	tfAlgRe       = regexp.MustCompile(`\balgorithm\s*=\s*"(RSA|ECDSA)"`)
+	tfAlgRe       = regexp.MustCompile(`\balgorithm\s*=\s*"(RSA|ECDSA|ED25519)"`)
 	tfBitsRe      = regexp.MustCompile(`\brsa_bits\s*=\s*"?(\d+)`)
 	tfCurveRe     = regexp.MustCompile(`\becdsa_curve\s*=\s*"([^"]+)"`)
 	kmsSpecRe     = regexp.MustCompile(`\b(?:customer_master_key_spec|key_spec)\s*=\s*"((?:RSA_|ECC_)[A-Z0-9_]+)"`)
@@ -302,14 +302,26 @@ func detectIaC(mk mkFunc, lines []string, i int) []finding.Finding {
 	}
 	var out []finding.Finding
 	if m := tfAlgRe.FindStringSubmatch(line); m != nil {
-		fd := mk("code.config.terraform", m[1])
+		alg := m[1]
+		if alg == "ED25519" {
+			alg = "EdDSA"
+		}
+		fd := mk("code.config.terraform", alg)
 		fd.Use = "signature"
-		if m[1] == "RSA" {
+		switch {
+		case alg == "EdDSA":
+			fd.Curve = "Ed25519"
+		case alg == "RSA":
 			if b := near(tfBitsRe); b != nil {
 				fd.KeySize, _ = strconv.Atoi(b[1])
+			} else { // provider default
+				fd.KeySize = 2048
+				fd.Attrs = map[string]string{"keySizeDefaulted": "true"}
 			}
-		} else if c := near(tfCurveRe); c != nil {
-			fd.Curve = strings.ToUpper(strings.Replace(c[1], "P", "P-", 1))
+		default:
+			if c := near(tfCurveRe); c != nil {
+				fd.Curve = strings.ToUpper(strings.Replace(c[1], "P", "P-", 1))
+			}
 		}
 		out = append(out, fd)
 	}

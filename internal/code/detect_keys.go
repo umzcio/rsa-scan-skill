@@ -14,13 +14,33 @@ import (
 
 var (
 	pemBeginRe = regexp.MustCompile(`(-----BEGIN [A-Z0-9 ]+-----)`)
-	pemBlockRe = regexp.MustCompile(`(?s)-----BEGIN ([A-Z0-9 ]+)-----.*?-----END [A-Z0-9 ]+-----`)
 )
 
 // marker is one PEM armor line: its label and the line it starts on.
 type marker struct {
 	label string
 	line  int
+}
+
+// maxPEMBlock bounds an embedded block; larger spans are not PEM.
+const maxPEMBlock = 64 << 10
+
+// embeddedBlocks returns the well-formed PEM blocks in data: each BEGIN with
+// the matching END label, no other BEGIN between them, within maxPEMBlock. A
+// decoy BEGIN string never swallows a later real block.
+func embeddedBlocks(data []byte) (blocks [][]byte, marks []marker) {
+	for _, loc := range pemBeginRe.FindAllSubmatchIndex(data, -1) {
+		start, label := loc[0], string(data[loc[2]:loc[3]])
+		end := []byte("-----END " + strings.TrimSuffix(strings.TrimPrefix(label, "-----BEGIN "), "-----") + "-----")
+		rest := data[loc[1]:min(len(data), loc[1]+maxPEMBlock)]
+		i := bytes.Index(rest, end)
+		if i < 0 || bytes.Contains(rest[:i], []byte("-----BEGIN ")) {
+			continue
+		}
+		blocks = append(blocks, data[start:loc[1]+i+len(end)])
+		marks = append(marks, marker{label, 1 + bytes.Count(data[:start], []byte{'\n'})})
+	}
+	return blocks, marks
 }
 
 // pemMarkers lists the armor lines of data, with line numbers taken from where
@@ -56,11 +76,17 @@ func DetectKeys(f File) ([]finding.Finding, []finding.Skip) {
 		// Embedded blocks, possibly mid-line in a string literal: parse just
 		// the blocks, not the surrounding code.
 		var blocks [][]byte
-		for _, b := range pemBlockRe.FindAll(f.Data, -1) {
-			blocks = append(blocks, b)
-		}
+		blocks, marks = embeddedBlocks(f.Data)
 		data = bytes.Join(blocks, []byte("\n"))
 	}
+	// Parameter blocks (EC PARAMETERS) carry no key; they do not pair with infos.
+	var keyMarks []marker
+	for _, m := range marks {
+		if !strings.Contains(m.label, "PARAMETERS") {
+			keyMarks = append(keyMarks, m)
+		}
+	}
+	marks = keyMarks
 	infos, err := keyparse.ParseBytes(data)
 	if err != nil {
 		if !keyFile {

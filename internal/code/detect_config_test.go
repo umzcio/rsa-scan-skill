@@ -101,3 +101,23 @@ func TestDetectConfigIgnoresOtherKinds(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestDetectConfigTerraformDefaultsAndEd25519(t *testing.T) {
+	src := "resource \"tls_private_key\" \"a\" {\n  algorithm = \"RSA\"\n}\nresource \"tls_private_key\" \"b\" {\n  algorithm = \"ED25519\"\n}\nresource \"aws_kms_key\" \"c\" {\n  key_spec = \"RSA_3072\"\n}\n"
+	got := DetectConfig(File{Rel: "m.tf", Kind: "config:tf", Data: []byte(src)})
+	var gs []string
+	for _, g := range got {
+		gs = append(gs, sum(g))
+	}
+	want := []string{
+		"2 code.config.terraform RSA 2048  signature",
+		"5 code.config.terraform EdDSA 0 Ed25519 signature",
+		"8 code.config.kms RSA 3072  signature",
+	}
+	if fmt.Sprint(gs) != fmt.Sprint(want) {
+		t.Fatalf("got %q", gs)
+	}
+	if got[0].Attrs["keySizeDefaulted"] != "true" {
+		t.Errorf("%+v", got[0].Attrs)
+	}
+}

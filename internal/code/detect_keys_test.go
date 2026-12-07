@@ -1,6 +1,8 @@
 package code
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -186,5 +188,25 @@ func TestScanPKCS12Coverage(t *testing.T) {
 	got, cov := Scan(root, Options{})
 	if len(got) != 0 || cov.FilesRead != 1 || len(cov.Skipped) != 1 || cov.Skipped[0].Reason != "encrypted" {
 		t.Fatalf("%+v %+v", got, cov)
+	}
+}
+
+func TestDetectKeysECParametersPairing(t *testing.T) {
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, _ := x509.MarshalECPrivateKey(k)
+	params := pem.EncodeToMemory(&pem.Block{Type: "EC PARAMETERS", Bytes: []byte{0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07}})
+	data := append(params, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der})...)
+	got, _ := DetectKeys(File{Rel: "ec.pem", Kind: "keymaterial", Data: data})
+	if len(got) != 1 || got[0].Evidence != "-----BEGIN EC PRIVATE KEY-----" || got[0].Line != 4 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestDetectKeysDecoyBeginDoesNotHideRealKey(t *testing.T) {
+	src := "if not s.startswith(\"-----BEGIN \"): pass\nX = '-----BEGIN CERTIFICATE-----'\n# padding\n" +
+		string(keyPEM(testKey(t))) + "marker = '-----END CERTIFICATE-----'\n"
+	got, _ := DetectKeys(File{Rel: "a.py", Kind: "source:python", Data: []byte(src)})
+	if len(got) != 1 || got[0].Detector != "code.key.private-key" || got[0].Line != 4 {
+		t.Fatalf("%+v", got)
 	}
 }

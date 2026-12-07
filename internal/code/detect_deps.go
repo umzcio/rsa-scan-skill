@@ -91,6 +91,7 @@ func DetectDeps(f File) []finding.Finding {
 		if r.Library != "" {
 			library = r.Library
 		}
+		version = cleanVersion(version)
 		attrs := map[string]string{"library": library, "ecosystem": eco}
 		if version != "" {
 			attrs["version"] = version
@@ -156,4 +157,18 @@ func DetectDeps(f File) []finding.Finding {
 		}
 	}
 	return out
+}
+
+var (
+	plainVersionRe = regexp.MustCompile(`^[\w.^~<>=*+ -]{1,64}$`)
+	userinfoRe     = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]*@`)
+)
+
+// cleanVersion keeps ordinary version specs and scrubs anything else (git or
+// tarball URLs may carry credentials) before it reaches Attrs or Evidence.
+func cleanVersion(v string) string {
+	if plainVersionRe.MatchString(v) || v == "" {
+		return v
+	}
+	return finding.Redact(userinfoRe.ReplaceAllString(v, "${1}[REDACTED]@"))
 }
