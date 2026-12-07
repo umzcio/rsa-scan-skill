@@ -8,5 +8,7 @@ func defaultSystemRoots() []string {
 	}
 }
 
-// defaultExcludes lists paths under the default roots that other scanners own.
-func defaultExcludes() []string { return nil }
+// defaultExcludes lists paths under the default roots that other scanners own (the system CA bundle).
+func defaultExcludes() []string {
+	return []string{"/etc/ssl/cert.pem", "/private/etc/ssl/cert.pem"}
+}

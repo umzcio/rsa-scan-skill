@@ -1,16 +1,23 @@
 package local
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"math/big"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -214,5 +221,81 @@ func TestLocalNoKeyBytes(t *testing.T) {
 	}
 	if len(fs) != 2 {
 		t.Fatalf("findings: %+v", fs)
+	}
+}
+
+func caBundle(t *testing.T, n int) []byte {
+	t.Helper()
+	var out []byte
+	for i := 0; i < n; i++ {
+		k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		tpl := &x509.Certificate{
+			SerialNumber: big.NewInt(int64(i + 1)), Subject: pkix.Name{CommonName: "Test CA " + strings.Repeat("x", i)},
+			NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true,
+			KeyUsage: x509.KeyUsageCertSign,
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+	}
+	return out
+}
+
+func TestLocalCABundleIsTrustStore(t *testing.T) {
+	sys := t.TempDir()
+	write(t, filepath.Join(sys, "bundle.pem"), caBundle(t, 10), 0o644)
+	write(t, filepath.Join(sys, "few.pem"), caBundle(t, 9), 0o644)
+	fs, _ := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, nil)
+	var bundle, few int
+	for _, f := range fs {
+		switch {
+		case strings.HasSuffix(f.Path, "bundle.pem"):
+			bundle++
+			if f.Control != "vendor" || f.Detector != "local.truststore" {
+				t.Errorf("bundle finding not vendor truststore: %+v", f)
+			}
+		case strings.HasSuffix(f.Path, "few.pem"):
+			few++
+			if f.Control != "you" || f.Detector != "local.key.certificate" {
+				t.Errorf("small file finding changed: %+v", f)
+			}
+		}
+	}
+	if bundle != 10 || few != 9 {
+		t.Fatalf("bundle %d few %d", bundle, few)
+	}
+}
+
+func TestLocalRelativePathsBecomeAbsolute(t *testing.T) {
+	dir := t.TempDir()
+	fx := makeSSH(t)
+	write(t, filepath.Join(dir, "certs", "a.pem"), fx.edPriv, 0o600)
+	t.Chdir(dir)
+	fs, _ := Scan(Options{Home: ".", SystemRoots: []string{}, ExtraPaths: []string{"./certs"}})
+	if len(fs) != 1 || !filepath.IsAbs(fs[0].Path) {
+		t.Fatalf("want one absolute path, got %+v", fs)
+	}
+}
+
+func TestLocalClaimsSSHKnownHostsAndHAProxyCfg(t *testing.T) {
+	sys := t.TempDir()
+	fx := makeSSH(t)
+	write(t, filepath.Join(sys, "ssh_known_hosts"), []byte("h "+strings.SplitN(string(fx.authorized), "\n", 2)[0]+"\n"), 0o644)
+	write(t, filepath.Join(sys, "haproxy", "haproxy.cfg"), []byte("ssl-default-bind-curves P-256\n"), 0o644)
+	fs, _ := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, nil)
+	if len(find(fs, "local.ssh.known-hosts")) != 1 || len(find(fs, "local.config.haproxy")) == 0 {
+		t.Fatalf("not claimed: %+v", fs)
+	}
+}
+
+func TestLinuxRootsUseLetsEncryptArchive(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("linux roots")
+	}
+	roots := defaultSystemRoots()
+	if !slices.Contains(roots, "/etc/letsencrypt/archive") || slices.Contains(roots, "/etc/letsencrypt/live") {
+		t.Errorf("roots %v", roots)
 	}
 }

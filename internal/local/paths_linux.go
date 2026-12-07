@@ -4,7 +4,7 @@ package local
 
 func defaultSystemRoots() []string {
 	return []string{
-		"/etc/ssh", "/etc/ssl", "/etc/pki/tls/private", "/etc/pki/tls/certs", "/etc/letsencrypt/live",
+		"/etc/ssh", "/etc/ssl", "/etc/pki/tls/private", "/etc/pki/tls/certs", "/etc/letsencrypt/archive",
 		"/etc/nginx", "/etc/httpd", "/etc/apache2", "/etc/haproxy",
 	}
 }

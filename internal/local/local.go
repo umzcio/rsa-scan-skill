@@ -72,6 +72,9 @@ func scanFiles(opt Options, exclude []string) ([]finding.Finding, finding.Covera
 	if home == "" {
 		home, _ = os.UserHomeDir()
 	}
+	if abs, err := filepath.Abs(home); err == nil && home != "" {
+		home = abs
+	}
 	w := &walker{exclude: exclude, seen: map[string]bool{}}
 	if home != "" {
 		w.root(filepath.Join(home, ".ssh"), originHome)
@@ -108,7 +111,9 @@ func (w *walker) excluded(path string, o origin) bool {
 }
 
 func (w *walker) root(path string, o origin) {
-	path = filepath.Clean(path)
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		if w.seen[resolved] {
 			return
@@ -191,7 +196,7 @@ func (w *walker) nameRelevant(path string) string {
 	switch {
 	case strings.HasPrefix(base, "authorized_keys"):
 		return classAuth
-	case strings.HasPrefix(base, "known_hosts"):
+	case strings.HasPrefix(base, "known_hosts") || base == "ssh_known_hosts":
 		return classHosts
 	case ext == ".pub":
 		return classPub
@@ -201,7 +206,7 @@ func (w *walker) nameRelevant(path string) string {
 		return classSSH
 	case keyExts[ext] || strings.HasPrefix(base, "id_") || strings.HasSuffix(base, "_key"):
 		return classKey
-	case ext == ".conf":
+	case ext == ".conf" || base == "haproxy.cfg":
 		for _, c := range strings.Split(strings.ToLower(filepath.ToSlash(filepath.Dir(path))), "/") {
 			if c == "nginx" || c == "httpd" || c == "apache2" || c == "haproxy" {
 				return classWebConf
@@ -253,7 +258,7 @@ func (w *walker) file(path string, o origin, size int64) {
 	default:
 		kind := code.FileKind(class)
 		if class == classWebConf {
-			kind = code.FileKind("config:" + strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".conf"))
+			kind = code.FileKind("config:" + strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".conf"), ".cfg"))
 		}
 		f := code.File{Rel: rel, Abs: path, Data: data, Kind: kind}
 		for _, fd := range code.DetectConfig(f) {
@@ -288,8 +293,13 @@ func (w *walker) add(fd finding.Finding, path string) {
 
 func (w *walker) codeKeys(f code.File) {
 	fds, skips := code.DetectKeys(f)
+	bundle := isCABundle(fds)
 	for _, fd := range fds {
 		w.add(fd, f.Abs)
+		if bundle {
+			last := &w.findings[len(w.findings)-1]
+			last.Control, last.Detector = "vendor", "local.truststore"
+		}
 	}
 	w.skips = append(w.skips, skips...)
 }
@@ -316,4 +326,20 @@ func (w *walker) sshKeys(rel, class string, data []byte) {
 		}
 		w.findings = append(w.findings, fd)
 	}
+}
+
+// bundleMin is how many CA certificates, with no other key material, make a
+// file a trust-store bundle rather than someone's own certificates.
+const bundleMin = 10
+
+func isCABundle(fds []finding.Finding) bool {
+	if len(fds) < bundleMin {
+		return false
+	}
+	for _, fd := range fds {
+		if fd.Use != "certificate" || fd.Attrs["isCA"] != "true" {
+			return false
+		}
+	}
+	return true
 }
