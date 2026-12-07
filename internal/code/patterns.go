@@ -17,6 +17,7 @@ type Pattern struct {
 	Algorithm string
 	Curve     string
 	Use       finding.Use
+	Attrs     map[string]string // copied onto each finding
 }
 
 // SourcePatterns is the full table of source-language detectors.
@@ -35,6 +36,11 @@ var (
 	langJava = []string{"java", "kotlin"}
 	langC    = []string{"c", "cpp"}
 )
+
+func addAttrs(id string, langs []string, re, alg, curve string, use finding.Use, attrs map[string]string) {
+	add(id, langs, re, alg, curve, use)
+	SourcePatterns[len(SourcePatterns)-1].Attrs = attrs
+}
 
 func add(id string, langs []string, re, alg, curve string, use finding.Use) {
 	SourcePatterns = append(SourcePatterns, Pattern{
@@ -60,10 +66,10 @@ func init() {
 	add("code.javascript.dsa-keypair", langJS, `generateKeyPair(?:Sync)?\(\s*['"]dsa['"]`, "DSA", "", sig)
 	add("code.javascript.ecdh", langJS, `\bcreateECDH\b`, "ECDH", "", kx)
 	add("code.javascript.dh", langJS, `\bcreateDiffieHellman(?:Group)?\b`, "DH", "", kx)
-	add("code.javascript.subtle-rsa", langJS, `subtle\.generateKey\s*\(.*?RSA-`, "RSA", "", sig)
-	add("code.javascript.subtle-rsa-oaep", langJS, `subtle\.generateKey\s*\(.*?RSA-OAEP`, "RSA", "", enc)
-	add("code.javascript.subtle-ecdsa", langJS, `subtle\.generateKey\s*\(.*?ECDSA`, "ECDSA", "", sig)
-	add("code.javascript.subtle-ecdh", langJS, `subtle\.generateKey\s*\(.*?ECDH`, "ECDH", "", kx)
+	add("code.javascript.subtle-rsa", langJS, `subtle\.generateKey\s*\([^;]{0,300}?(?:RSA-|RSASSA-)`, "RSA", "", sig)
+	add("code.javascript.subtle-rsa-oaep", langJS, `subtle\.generateKey\s*\([^;]{0,300}?RSA-OAEP`, "RSA", "", enc)
+	add("code.javascript.subtle-ecdsa", langJS, `subtle\.generateKey\s*\([^;]{0,300}?ECDSA`, "ECDSA", "", sig)
+	add("code.javascript.subtle-ecdh", langJS, `subtle\.generateKey\s*\([^;]{0,300}?ECDH`, "ECDH", "", kx)
 
 	goL := []string{"go"}
 	add("code.go.rsa-generate", goL, `\brsa\.GenerateKey|\brsa\.GenerateMultiPrimeKey`, "RSA", "", sig)
@@ -73,10 +79,12 @@ func init() {
 	add("code.go.ecdh-x25519", goL, `\becdh\.X25519\b`, "X25519", "X25519", kx)
 	add("code.go.ed25519", goL, `\bed25519\.GenerateKey`, "EdDSA", "Ed25519", sig)
 	add("code.go.dsa-generate", goL, `\bdsa\.Generate(?:Key|Parameters)`, "DSA", "", sig)
+	add("code.go.tls-curve", goL, `\btls\.CurveP(?:256|384|521)\b`, "ECDH", "", kx)
+	add("code.go.tls-x25519", goL, `\btls\.X25519\b`, "X25519", "X25519", kx)
 	add("code.go.mlkem", goL, `\bmlkem\.\w*`, "ML-KEM", "", kx)
 	add("code.go.mldsa", goL, `\bmldsa\.\w*`, "ML-DSA", "", sig)
 
-	add("code.java.rsa-keypair", langJava, `KeyPairGenerator\.getInstance\(\s*"RSA"`, "RSA", "", sig)
+	add("code.java.rsa-keypair", langJava, `KeyPairGenerator\.getInstance\(\s*"RSA(?:SSA-PSS)?"`, "RSA", "", sig)
 	add("code.java.ec-keypair", langJava, `KeyPairGenerator\.getInstance\(\s*"EC"`, "ECDSA", "", sig)
 	add("code.java.dsa-keypair", langJava, `KeyPairGenerator\.getInstance\(\s*"DSA"`, "DSA", "", sig)
 	add("code.java.dh-keypair", langJava, `KeyPairGenerator\.getInstance\(\s*"(?:DH|DiffieHellman)"`, "DH", "", kx)
@@ -85,8 +93,10 @@ func init() {
 	add("code.java.ecdh-agreement", langJava, `KeyAgreement\.getInstance\(\s*"ECDH"`, "ECDH", "", kx)
 	add("code.java.dh-agreement", langJava, `KeyAgreement\.getInstance\(\s*"(?:DH|DiffieHellman)"`, "DH", "", kx)
 	add("code.java.x25519-agreement", langJava, `KeyAgreement\.getInstance\(\s*"(?:X25519|XDH)"`, "X25519", "X25519", kx)
-	add("code.java.sig-rsa", langJava, `Signature\.getInstance\(\s*"[A-Za-z0-9]+(?i:with)RSA`, "RSA", "", sig)
-	add("code.java.sig-ecdsa", langJava, `Signature\.getInstance\(\s*"[A-Za-z0-9]+(?i:with)ECDSA`, "ECDSA", "", sig)
+	// Non-literal algorithm argument: ECDH is a guess for Claude's review to correct.
+	addAttrs("code.java.keyagreement", langJava, `KeyAgreement\.getInstance\(`, "ECDH", "", kx, map[string]string{"algorithmInferred": "true"})
+	add("code.java.sig-rsa", langJava, `Signature\.getInstance\(\s*"(?:[A-Za-z0-9_-]+(?i:with)RSA|RSASSA-PSS)`, "RSA", "", sig)
+	add("code.java.sig-ecdsa", langJava, `Signature\.getInstance\(\s*"[A-Za-z0-9_-]+(?i:with)ECDSA`, "ECDSA", "", sig)
 	add("code.java.rsa-cipher", langJava, `Cipher\.getInstance\(\s*"RSA`, "RSA", "", enc)
 
 	cs := []string{"csharp"}
@@ -102,14 +112,15 @@ func init() {
 	add("code.rust.p-curve-ecdh", rs, `\bp(?:256|384|521)::ecdh\b`, "ECDH", "", kx)
 	add("code.rust.x25519-dalek", rs, `\bx25519_dalek\b`, "X25519", "X25519", kx)
 	add("code.rust.ed25519-dalek", rs, `\bed25519_dalek\b`, "EdDSA", "Ed25519", sig)
-	add("code.rust.ring-agreement", rs, `\bring::agreement\b`, "ECDH", "", kx)
-	add("code.rust.ring-x25519", rs, `\bring::agreement::X25519\b`, "X25519", "X25519", kx)
-	add("code.rust.ring-rsa", rs, `\bring::signature::RSA`, "RSA", "", sig)
-	add("code.rust.ring-ecdsa", rs, `\bring::signature::ECDSA`, "ECDSA", "", sig)
-	add("code.rust.ring-ed25519", rs, `\bring::signature::ED25519`, "EdDSA", "Ed25519", sig)
+	add("code.rust.ring-agreement", rs, `\bring::agreement\b|\bagreement::(?:ECDH_|EphemeralPrivateKey|agree_ephemeral)`, "ECDH", "", kx)
+	add("code.rust.ring-x25519", rs, `\b(?:ring::)?agreement::X25519\b`, "X25519", "X25519", kx)
+	add("code.rust.ring-rsa", rs, `\b(?:ring::)?signature::(?:RSA_|RsaKeyPair|RsaParameters)`, "RSA", "", sig)
+	add("code.rust.ring-ecdsa", rs, `\b(?:ring::)?signature::(?:ECDSA_|EcdsaKeyPair|EcdsaSigningAlgorithm)`, "ECDSA", "", sig)
+	add("code.rust.ring-ed25519", rs, `\b(?:ring::)?signature::(?:ED25519|Ed25519KeyPair)`, "EdDSA", "Ed25519", sig)
 
 	add("code.c.rsa-generate", langC, `\bRSA_generate_key(?:_ex)?\b`, "RSA", "", sig)
 	add("code.c.evp-pkey-rsa", langC, `\bEVP_PKEY_RSA`, "RSA", "", sig)
+	add("code.c.evp-rsa-gen", langC, `\bEVP_RSA_gen\b`, "RSA", "", sig)
 	add("code.c.evp-pkey-ec", langC, `\bEVP_PKEY_EC\b`, "ECDSA", "", sig)
 	add("code.c.ec-key-curve", langC, `\bEC_KEY_new_by_curve_name\b`, "ECDSA", "", sig)
 	add("code.c.evp-pkey-x25519", langC, `\bEVP_PKEY_X25519\b`, "X25519", "X25519", kx)
@@ -118,10 +129,11 @@ func init() {
 	add("code.c.dsa-generate", langC, `\bDSA_generate_(?:key|parameters(?:_ex)?)\b`, "DSA", "", sig)
 
 	php := []string{"php"}
-	add("code.php.keytype-rsa", php, `\bOPENSSL_KEYTYPE_RSA\b`, "RSA", "", sig)
-	add("code.php.keytype-ec", php, `\bOPENSSL_KEYTYPE_EC\b`, "ECDSA", "", sig)
-	add("code.php.keytype-dh", php, `\bOPENSSL_KEYTYPE_DH\b`, "DH", "", kx)
-	add("code.php.keytype-dsa", php, `\bOPENSSL_KEYTYPE_DSA\b`, "DSA", "", sig)
+	// openssl_pkey_new defaults to RSA when the key type is absent.
+	add("code.php.pkey-rsa", php, `\bopenssl_pkey_new\s*\(`, "RSA", "", sig)
+	add("code.php.pkey-ec", php, `\bopenssl_pkey_new\s*\([^;]{0,300}?OPENSSL_KEYTYPE_EC\b`, "ECDSA", "", sig)
+	add("code.php.pkey-dh", php, `\bopenssl_pkey_new\s*\([^;]{0,300}?OPENSSL_KEYTYPE_DH\b`, "DH", "", kx)
+	add("code.php.pkey-dsa", php, `\bopenssl_pkey_new\s*\([^;]{0,300}?OPENSSL_KEYTYPE_DSA\b`, "DSA", "", sig)
 
 	rb := []string{"ruby"}
 	add("code.ruby.rsa", rb, `\bOpenSSL::PKey::RSA\b`, "RSA", "", sig)
@@ -138,8 +150,9 @@ func init() {
 	add("code.swift.seckey-ec", sw, `\bkSecAttrKeyTypeEC`, "ECDSA", "", sig)
 
 	// Post-quantum use, recorded so a passing finding shows up. Go has its own
-	// stdlib patterns above.
-	for _, l := range []string{"python", "javascript", "java", "csharp", "rust", "c", "php", "ruby", "swift"} {
+	// ML-KEM/ML-DSA stdlib patterns above but shares the hybrid names.
+	allLangs := []string{"python", "javascript", "java", "csharp", "rust", "c", "php", "ruby", "swift", "go"}
+	for _, l := range allLangs {
 		langs := []string{l}
 		switch l {
 		case "javascript":
@@ -149,8 +162,14 @@ func init() {
 		case "c":
 			langs = langC
 		}
-		add("code."+l+".mlkem", langs, `(?i)\bML[-_]?KEM[-_]?(?:512|768|1024)?`, "ML-KEM", "", kx)
-		add("code."+l+".mldsa", langs, `(?i)\bML[-_]?DSA[-_]?(?:44|65|87)?`, "ML-DSA", "", sig)
+		add("code."+l+".x25519mlkem768", langs, `(?i)X25519[-_]?ML[-_]?KEM[-_]?768`, "X25519MLKEM768", "", kx)
+		add("code."+l+".secp384r1mlkem1024", langs, `(?i)SecP384r1[-_]?ML[-_]?KEM[-_]?1024`, "SecP384r1MLKEM1024", "", kx)
+		add("code."+l+".secp256r1mlkem768", langs, `(?i)SecP256r1[-_]?ML[-_]?KEM[-_]?768`, "SecP256r1MLKEM768", "", kx)
+		if l == "go" {
+			continue
+		}
+		add("code."+l+".mlkem", langs, `(?i)(?:^|[^a-z])ML[-_]?KEM[-_]?(?:512|768|1024)?`, "ML-KEM", "", kx)
+		add("code."+l+".mldsa", langs, `(?i)(?:^|[^a-z])ML[-_]?DSA[-_]?(?:44|65|87)?`, "ML-DSA", "", sig)
 	}
 
 	for i, p := range SourcePatterns {

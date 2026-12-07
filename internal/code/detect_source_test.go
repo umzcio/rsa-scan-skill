@@ -100,8 +100,8 @@ func TestDetectSourceTable(t *testing.T) {
 			{"code.c.evp-pkey-rsa", "RSA", 1, 0, "", sig},
 		}},
 		{"sample.php", "source:php", []want{
-			{"code.php.keytype-rsa", "RSA", 2, 4096, "", sig},
-			{"code.php.keytype-ec", "ECDSA", 3, 0, "P-256", sig},
+			{"code.php.pkey-rsa", "RSA", 2, 4096, "", sig},
+			{"code.php.pkey-ec", "ECDSA", 3, 0, "P-256", sig},
 		}},
 		{"sample.rb", "source:ruby", []want{
 			{"code.ruby.rsa", "RSA", 1, 2048, "", sig},
@@ -211,5 +211,102 @@ func TestDetectOneFindingPerLinePerAlgorithm(t *testing.T) {
 	got := DetectSource(File{Rel: "A.java", Data: []byte(src), Kind: "source:java"})
 	if len(got) != 1 {
 		t.Fatalf("got %d", len(got))
+	}
+}
+
+func TestDetectSourceProbes(t *testing.T) {
+	const sig, kx, enc = finding.Use("signature"), finding.Use("key-exchange"), finding.Use("encryption")
+	tests := []struct {
+		name, kind, src string
+		want            []want
+	}{
+		{"size from the call, not an earlier literal", "source:python",
+			"buf = bytearray(4096); k = rsa.generate_private_key(65537, 3072)\n",
+			[]want{{"code.python.rsa-generate", "RSA", 1, 3072, "", sig}}},
+		{"size does not leak from a following statement", "source:python",
+			"k = RSA.generate(\n    2048)\nbuf = bytearray(4096)\nfrom Crypto.PublicKey import RSA\nx = 8192\n",
+			[]want{{"code.python.rsa-pycrypto", "RSA", 1, 2048, "", sig}, {"code.python.rsa-pycrypto", "RSA", 4, 0, "", sig}}},
+		{"python multi-line size", "source:python",
+			"k = rsa.generate_private_key(\n    public_exponent=65537,\n    key_size=2048,\n)\nbuf = bytearray(4096)\n",
+			[]want{{"code.python.rsa-generate", "RSA", 1, 2048, "", sig}}},
+		{"js multi-line keypair", "source:javascript",
+			"crypto.generateKeyPairSync(\n  'rsa', {\n  modulusLength: 2048,\n})\n",
+			[]want{{"code.javascript.rsa-keypair", "RSA", 1, 2048, "", sig}}},
+		{"js multi-line subtle", "source:typescript",
+			"await crypto.subtle.generateKey(\n  { name: \"RSA-OAEP\", modulusLength: 4096 },\n  true, [\"encrypt\"])\n",
+			[]want{{"code.javascript.subtle-rsa-oaep", "RSA", 1, 4096, "", enc}}},
+		{"webcrypto RSASSA", "source:javascript",
+			"await subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048 }, true, ['sign']);\n",
+			[]want{{"code.javascript.subtle-rsa", "RSA", 1, 2048, "", sig}}},
+		{"java SHA3 and PSS signatures", "source:java",
+			"Signature.getInstance(\"SHA3-256withRSA\");\nSignature.getInstance(\"RSASSA-PSS\");\n",
+			[]want{{"code.java.sig-rsa", "RSA", 1, 0, "", sig}, {"code.java.sig-rsa", "RSA", 2, 0, "", sig}}},
+		{"java non-literal key agreement", "source:kotlin",
+			"val ka = KeyAgreement.getInstance(alg)\n",
+			[]want{{"code.java.keyagreement", "ECDH", 1, 0, "", kx}}},
+		{"rust ring spellings", "source:rust",
+			"let a = ring::signature::Ed25519KeyPair::from_pkcs8(p);\nlet b = ring::signature::RsaKeyPair::from_pkcs8(p);\nlet c = ring::signature::EcdsaKeyPair::generate_pkcs8(&ring::signature::ECDSA_P384_SHA384_FIXED_SIGNING, r);\nstatic A: &dyn VerificationAlgorithm = &signature::RSA_PKCS1_2048_8192_SHA256;\n",
+			[]want{
+				{"code.rust.ring-ed25519", "EdDSA", 1, 0, "Ed25519", sig},
+				{"code.rust.ring-rsa", "RSA", 2, 0, "", sig},
+				{"code.rust.ring-ecdsa", "ECDSA", 3, 0, "P-384", sig},
+				{"code.rust.ring-rsa", "RSA", 4, 2048, "", sig},
+			}},
+		{"go tls groups", "source:go",
+			"c.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}\nc.CurvePreferences = []tls.CurveID{tls.SecP384r1MLKEM1024}\nc.CurvePreferences = []tls.CurveID{tls.SecP256r1MLKEM768}\nc.CurvePreferences = []tls.CurveID{tls.CurveP256}\nc.CurvePreferences = []tls.CurveID{tls.X25519}\n",
+			[]want{
+				{"code.go.x25519mlkem768", "X25519MLKEM768", 1, 0, "", kx},
+				{"code.go.secp384r1mlkem1024", "SecP384r1MLKEM1024", 2, 0, "", kx},
+				{"code.go.secp256r1mlkem768", "SecP256r1MLKEM768", 3, 0, "", kx},
+				{"code.go.tls-curve", "ECDH", 4, 0, "P-256", kx},
+				{"code.go.tls-x25519", "X25519", 5, 0, "X25519", kx},
+			}},
+		{"go mldsa", "source:go", "k, _ := mldsa.GenerateKey87()\n",
+			[]want{{"code.go.mldsa", "ML-DSA", 1, 87, "", sig}}},
+		{"c EVP_RSA_gen", "source:c", "EVP_PKEY *k = EVP_RSA_gen(2048);\n",
+			[]want{{"code.c.evp-rsa-gen", "RSA", 1, 2048, "", sig}}},
+		{"c oqs ml_kem", "source:c", "OQS_KEM *k = OQS_KEM_new(OQS_KEM_alg_ml_kem_768);\n",
+			[]want{{"code.c.mlkem", "ML-KEM", 1, 768, "", kx}}},
+		{"php default rsa", "source:php",
+			"$k = openssl_pkey_new([\n  'private_key_bits' => 2048,\n]);\n",
+			[]want{{"code.php.pkey-rsa", "RSA", 1, 2048, "", sig}}},
+		{"hybrid name beats plain ML-KEM", "source:python", "groups = ['X25519MLKEM768']\n",
+			[]want{{"code.python.x25519mlkem768", "X25519MLKEM768", 1, 0, "", kx}}},
+		{"rust MlKem768", "source:rust", "use ml_kem::MlKem768;\n",
+			[]want{{"code.rust.mlkem", "ML-KEM", 1, 768, "", kx}}},
+		{"generic ML-KEM and ML-DSA parameters", "source:python",
+			"a = 'ML-KEM-768'\nb = 'MLKEM1024'\nc = 'ML_KEM_512'\nd = 'MLDSA65'\ne = 'ml_dsa_87'\nf = 'ML-DSA-44'\ng = 'ML-KEM'\nh = 'ML-DSA'\n",
+			[]want{
+				{"code.python.mlkem", "ML-KEM", 1, 768, "", kx},
+				{"code.python.mlkem", "ML-KEM", 2, 1024, "", kx},
+				{"code.python.mlkem", "ML-KEM", 3, 512, "", kx},
+				{"code.python.mldsa", "ML-DSA", 4, 65, "", sig},
+				{"code.python.mldsa", "ML-DSA", 5, 87, "", sig},
+				{"code.python.mldsa", "ML-DSA", 6, 44, "", sig},
+				{"code.python.mlkem", "ML-KEM", 7, 0, "", kx},
+				{"code.python.mldsa", "ML-DSA", 8, 0, "", sig},
+			}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := DetectSource(File{Rel: "x", Data: []byte(tc.src), Kind: FileKind(tc.kind)})
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %d findings, want %d: %+v", len(got), len(tc.want), got)
+			}
+			for i, w := range tc.want {
+				g := got[i]
+				if g.Detector != w.id || g.Algorithm != w.alg || g.Line != w.line || g.KeySize != w.size ||
+					g.Curve != w.curve || g.Use != w.use {
+					t.Errorf("finding %d = %s %s line %d size %d curve %q use %s; want %+v", i, g.Detector, g.Algorithm, g.Line, g.KeySize, g.Curve, g.Use, w)
+				}
+			}
+		})
+	}
+}
+
+func TestDetectInferredKeyAgreementAttr(t *testing.T) {
+	got := DetectSource(File{Rel: "A.java", Data: []byte("KeyAgreement.getInstance(alg);\nKeyAgreement.getInstance(\"DH\");\n"), Kind: "source:java"})
+	if len(got) != 2 || got[0].Attrs["algorithmInferred"] != "true" || got[1].Attrs != nil || got[1].Algorithm != "DH" {
+		t.Fatalf("%+v", got)
 	}
 }

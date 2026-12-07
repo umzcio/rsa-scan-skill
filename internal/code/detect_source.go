@@ -12,20 +12,24 @@ import (
 const (
 	evidenceBefore = 60  // bytes of context before a match on a long line
 	evidenceAfter  = 140 // bytes from match start on a long line
-	contextBefore  = 200 // bytes searched for key size / curve around a match
-	contextAfter   = 600
+	contextAfter   = 600 // bytes after a match searched for key size / curve
+	lookAheadLines = 3   // following lines a match may reach into
 )
 
 var (
 	keySizeRe = regexp.MustCompile(`(?:^|[^0-9])(1024|2048|3072|4096|8192)(?:[^0-9]|$)`)
 	pqParamRe = regexp.MustCompile(`[0-9]+$`)
-	curveRes  = []struct {
+	pqNamedRe = map[string]*regexp.Regexp{
+		"ML-KEM": regexp.MustCompile(`(?i)ml[-_]?kem[-_]?(512|768|1024)`),
+		"ML-DSA": regexp.MustCompile(`(?i)ml[-_]?dsa[-_]?(44|65|87)`),
+	}
+	curveRes = []struct {
 		name string
 		re   *regexp.Regexp
 	}{
-		{"P-256", regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:nistp256|p-?256|secp256r1|prime256v1)(?:[^0-9]|$)`)},
-		{"P-384", regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:nistp384|p-?384|secp384r1)(?:[^0-9]|$)`)},
-		{"P-521", regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:nistp521|p-?521|secp521r1)(?:[^0-9]|$)`)},
+		{"P-256", regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:nistp256|curvep256|p-?256|secp256r1|prime256v1)(?:[^0-9]|$)`)},
+		{"P-384", regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:nistp384|curvep384|p-?384|secp384r1)(?:[^0-9]|$)`)},
+		{"P-521", regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:nistp521|curvep521|p-?521|secp521r1)(?:[^0-9]|$)`)},
 		{"secp256k1", regexp.MustCompile(`(?i)secp256k1`)},
 	}
 	pqParams = map[string]map[int]bool{
@@ -55,22 +59,34 @@ func DetectSource(f File) []finding.Finding {
 	var out []finding.Finding
 	data := f.Data
 	for lineNo := 1; len(data) > 0; lineNo++ {
-		var line []byte
-		if i := bytes.IndexByte(data, '\n'); i >= 0 {
-			line, data = data[:i], data[i+1:]
+		eol := bytes.IndexByte(data, '\n')
+		next := len(data)
+		if eol >= 0 {
+			next = eol + 1
 		} else {
-			line, data = data, nil
+			eol = len(data)
 		}
-		line = bytes.TrimSuffix(line, []byte{'\r'})
-		out = append(out, detectLine(f, line, lineNo, pats)...)
+		line := bytes.TrimSuffix(data[:eol], []byte{'\r'})
+		// chunk is the line plus a few following lines (no copy), so a call
+		// whose arguments sit on later lines can still be recognised.
+		end := next
+		for k := 0; k < lookAheadLines && end < len(data); k++ {
+			if i := bytes.IndexByte(data[end:], '\n'); i >= 0 {
+				end += i + 1
+			} else {
+				end = len(data)
+			}
+		}
+		out = append(out, detectLine(f, line, data[:end], lineNo, pats)...)
+		data = data[next:]
 	}
 	return out
 }
 
-func detectLine(f File, line []byte, lineNo int, pats []int) []finding.Finding {
+func detectLine(f File, line, chunk []byte, lineNo int, pats []int) []finding.Finding {
 	var hits []hit
 	for _, pi := range pats {
-		if loc := SourcePatterns[pi].Re.FindIndex(line); loc != nil {
+		if loc := SourcePatterns[pi].Re.FindIndex(chunk); loc != nil && loc[0] < len(line) {
 			hits = append(hits, hit{pi, loc[0], loc[1]})
 		}
 	}
@@ -82,7 +98,7 @@ func detectLine(f File, line []byte, lineNo int, pats []int) []finding.Finding {
 		if superseded(hits, i) {
 			continue
 		}
-		out = append(out, build(f, line, lineNo, h))
+		out = append(out, build(f, line, chunk, lineNo, h))
 	}
 	return out
 }
@@ -110,9 +126,8 @@ func superseded(hits []hit, i int) bool {
 	return false
 }
 
-func build(f File, line []byte, lineNo int, h hit) finding.Finding {
+func build(f File, line, chunk []byte, lineNo int, h hit) finding.Finding {
 	p := SourcePatterns[h.pat]
-	ctx := line[max(0, h.start-contextBefore):min(len(line), h.start+contextAfter)]
 	fd := finding.Finding{
 		Surface:   finding.Surface("code"),
 		Path:      f.Rel,
@@ -124,13 +139,20 @@ func build(f File, line []byte, lineNo int, h hit) finding.Finding {
 		Detector:  p.ID,
 		Evidence:  finding.Redact(evidence(line, h)),
 	}
+	if p.Attrs != nil {
+		fd.Attrs = make(map[string]string, len(p.Attrs))
+		for k, v := range p.Attrs {
+			fd.Attrs[k] = v
+		}
+	}
 	switch p.Algorithm {
 	case "RSA", "DH", "DSA":
-		if m := keySizeRe.FindSubmatch(ctx); m != nil {
+		if m := keySizeRe.FindSubmatch(callContext(chunk, h.start, true)); m != nil {
 			fd.KeySize, _ = strconv.Atoi(string(m[1]))
 		}
 	case "ECDSA", "ECDH":
 		if fd.Curve == "" {
+			ctx := callContext(chunk, h.start, false)
 			for _, c := range curveRes {
 				if c.re.Match(ctx) {
 					fd.Curve = c.name
@@ -139,13 +161,48 @@ func build(f File, line []byte, lineNo int, h hit) finding.Finding {
 			}
 		}
 	case "ML-KEM", "ML-DSA":
-		if m := pqParamRe.Find(line[h.start:h.end]); m != nil {
+		if m := pqParamRe.Find(chunk[h.start:h.end]); m != nil {
 			if n, _ := strconv.Atoi(string(m)); pqParams[p.Algorithm][n] {
 				fd.KeySize = n
 			}
 		}
+		if fd.KeySize == 0 {
+			rest := line[h.start:min(len(line), h.start+200)]
+			if m := pqNamedRe[p.Algorithm].FindSubmatch(rest); m != nil {
+				fd.KeySize, _ = strconv.Atoi(string(m[1]))
+			}
+		}
 	}
 	return fd
+}
+
+// callContext returns the text from start up to the end of the call or
+// statement the match belongs to: the first unmatched closing bracket, a
+// newline outside any brackets, or (when stopAtSemi) a semicolon outside any
+// brackets, capped at contextAfter bytes. It ignores everything before start.
+func callContext(chunk []byte, start int, stopAtSemi bool) []byte {
+	limit := min(len(chunk), start+contextAfter)
+	depth := 0
+	for i := start; i < limit; i++ {
+		switch chunk[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+			if depth < 0 {
+				return chunk[start:i]
+			}
+		case ';':
+			if stopAtSemi && depth == 0 {
+				return chunk[start:i]
+			}
+		case '\n':
+			if depth == 0 {
+				return chunk[start:i]
+			}
+		}
+	}
+	return chunk[start:limit]
 }
 
 // evidence returns the trimmed line, or a bounded window around the match when
