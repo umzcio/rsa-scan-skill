@@ -22,7 +22,7 @@ type Finding struct {
 	Surface   Surface           `json:"surface"`
 	Path      string            `json:"path"` // slash-separated, relative to scan root (code); absolute (local); "host:port" (live); "store:<name>" (OS stores)
 	Line      int               `json:"line,omitempty"`
-	Algorithm string            `json:"algorithm"` // canonical names: RSA ECDSA ECDH EdDSA X25519 DH DSA ML-KEM ML-DSA SLH-DSA X25519MLKEM768 SecP256r1MLKEM768 SecP384r1MLKEM1024 MD5 SHA-1 3DES RC4 TLS1.0 TLS1.1
+	Algorithm string            `json:"algorithm"` // canonical names: RSA ECDSA ECDH EdDSA X25519 DH DSA ML-KEM ML-DSA SLH-DSA X25519MLKEM768 SecP256r1MLKEM768 SecP384r1MLKEM1024 SNTRUP761X25519 MD5 SHA-1 3DES RC4 TLS1.0 TLS1.1
 	KeySize   int               `json:"keySize,omitempty"`
 	Curve     string            `json:"curve,omitempty"` // P-256 P-384 P-521 X25519 Ed25519 secp256k1
 	Use       Use               `json:"use"`

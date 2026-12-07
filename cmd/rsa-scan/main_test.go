@@ -4,10 +4,14 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"math/big"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"rsascan/internal/cbom"
 	"rsascan/internal/finding"
@@ -311,4 +316,90 @@ func TestScanCmdLocalPathWithCode(t *testing.T) {
 	if codeN == 0 || keyN != 1 {
 		t.Errorf("code findings %d, local-path findings %d", codeN, keyN)
 	}
+}
+
+func TestScanCmdLiveAndCode(t *testing.T) {
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", testTLSConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				c.SetDeadline(time.Now().Add(5 * time.Second))
+				_ = c.(*tls.Conn).Handshake()
+			}()
+		}
+	}()
+	addr := ln.Addr().String()
+	out := filepath.Join(t.TempDir(), "x.json")
+	_, errs, code := goRun(t, "scan", "--code", "testdata/repo", "--live", addr, "--live", addr, "-o", out)
+	if code != 0 || !strings.Contains(errs, "live targets: "+addr+"\n") {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	b, _ := os.ReadFile(out)
+	s, err := cbom.Unmarshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Scope) != 2 || !strings.HasPrefix(s.Scope[0], "code:") || s.Scope[1] != "live:"+addr {
+		t.Errorf("scope = %v", s.Scope)
+	}
+	surfaces := map[finding.Surface]bool{}
+	ids := map[string]bool{}
+	for _, f := range s.Findings {
+		surfaces[f.Surface] = true
+		if ids[f.ID] {
+			t.Errorf("duplicate id %q", f.ID)
+		}
+		ids[f.ID] = true
+	}
+	if !surfaces["code"] || !surfaces["live"] || len(s.Coverage.TargetsOK) != 1 {
+		t.Errorf("surfaces=%v coverage=%+v", surfaces, s.Coverage)
+	}
+}
+
+func TestScanCmdLiveInvalidTarget(t *testing.T) {
+	_, errs, code := goRun(t, "scan", "--live", "ftp://x")
+	if code != 2 || !strings.Contains(errs, "unsupported scheme") {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+}
+
+func TestScanCmdLiveUnreachableExitsZero(t *testing.T) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	addr := ln.Addr().String()
+	ln.Close()
+	targets := filepath.Join(t.TempDir(), "t.txt")
+	os.WriteFile(targets, []byte("# c\nssh://"+addr+"\n"), 0o644)
+	out := filepath.Join(t.TempDir(), "x.json")
+	_, errs, code := goRun(t, "scan", "--targets", targets, "-o", out)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	b, _ := os.ReadFile(out)
+	s, err := cbom.Unmarshal(b)
+	if err != nil || len(s.Coverage.TargetsOK) != 0 || len(s.Coverage.Skipped) != 1 || s.Coverage.Skipped[0].Reason != "refused" {
+		t.Fatalf("err=%v coverage=%+v", err, s.Coverage)
+	}
+}
+
+func testTLSConfig(t *testing.T) *tls.Config {
+	t.Helper()
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "localhost"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
 }

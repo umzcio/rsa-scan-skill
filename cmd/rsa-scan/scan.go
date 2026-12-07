@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -13,12 +14,13 @@ import (
 	"rsascan/internal/cbom"
 	"rsascan/internal/code"
 	"rsascan/internal/finding"
+	"rsascan/internal/live"
 	"rsascan/internal/local"
 	"rsascan/internal/rules"
 )
 
-const scanUsage = "usage: rsa-scan scan [--code <path>...] [--local] [--local-path <path>...] [--profile general|cnsa2] [--include-vendored] [-o <file>]\n" +
-	"  give at least one of --code, --local or --local-path\n"
+const scanUsage = "usage: rsa-scan scan [--code <path>...] [--local] [--local-path <path>...] [--live <host[:port]>...] [--targets <file>] [--profile general|cnsa2] [--include-vendored] [-o <file>]\n" +
+	"  give at least one of --code, --local, --local-path, --live or --targets\n"
 
 // multiFlag collects a repeatable string flag.
 type multiFlag []string
@@ -34,6 +36,9 @@ func runScan(args []string, stderr io.Writer) int {
 	localScan := fs.Bool("local", false, "scan this machine: ~/.ssh, system key and config directories, OS certificate stores")
 	var localPaths multiFlag
 	fs.Var(&localPaths, "local-path", "extra file or directory for the local scan (repeatable; implies --local)")
+	var liveTargets multiFlag
+	fs.Var(&liveTargets, "live", "host, host:port, tls://host or ssh://host to probe (repeatable)")
+	targetsFile := fs.String("targets", "", "file with one live target per line")
 	profile := fs.String("profile", "general", "rules profile: general or cnsa2")
 	vendored := fs.Bool("include-vendored", false, "also scan vendored and dependency directories")
 	out := fs.String("o", "", "output CBOM path (default ./rsa-scan-output/<date>/inventory.cbom.json)")
@@ -45,7 +50,25 @@ func runScan(args []string, stderr io.Writer) int {
 		return 2
 	}
 	doLocal := *localScan || len(localPaths) > 0
-	if len(roots) == 0 && !doLocal {
+	var targets []live.Target
+	for _, a := range liveTargets {
+		t, err := live.ParseTarget(a)
+		if err != nil {
+			fmt.Fprintf(stderr, "rsa-scan scan: %v\n", err)
+			return 2
+		}
+		targets = append(targets, t)
+	}
+	if *targetsFile != "" {
+		ts, err := readTargetsFile(*targetsFile)
+		if err != nil {
+			fmt.Fprintf(stderr, "rsa-scan scan: %v\n", err)
+			return 2
+		}
+		targets = append(targets, ts...)
+	}
+	targets = live.Dedupe(targets)
+	if len(roots) == 0 && !doLocal && len(targets) == 0 {
 		fmt.Fprintf(stderr, "rsa-scan scan: no surface given\n%s", scanUsage)
 		return 2
 	}
@@ -100,6 +123,19 @@ func runScan(args []string, stderr io.Writer) int {
 		scan.Coverage.Skipped = append(scan.Coverage.Skipped, cov.Skipped...)
 		scan.Coverage.TargetsOK = append(scan.Coverage.TargetsOK, cov.TargetsOK...)
 	}
+	if len(targets) > 0 {
+		addrs := make([]string, len(targets))
+		for i, t := range targets {
+			addrs[i] = t.Addr()
+			scan.Scope = append(scan.Scope, "live:"+t.Addr())
+		}
+		fmt.Fprintf(stderr, "live targets: %s\n", strings.Join(addrs, ", "))
+		live.ClientVersion = Version
+		fds, cov := live.Scan(context.Background(), targets, live.ProbeOptions{Profile: p})
+		scan.Findings = append(scan.Findings, fds...)
+		scan.Coverage.Skipped = append(scan.Coverage.Skipped, cov.Skipped...)
+		scan.Coverage.TargetsOK = append(scan.Coverage.TargetsOK, cov.TargetsOK...)
+	}
 	finding.AssignIDs(scan.Findings)
 	scan.FinishedAt = time.Now().UTC()
 
@@ -120,4 +156,17 @@ func runScan(args []string, stderr io.Writer) int {
 	fmt.Fprintf(stderr, "%d findings · %d files read · %d skipped → %s\n",
 		len(scan.Findings), scan.Coverage.FilesRead, len(scan.Coverage.Skipped), path)
 	return 0
+}
+
+func readTargetsFile(path string) ([]live.Target, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	ts, err := live.ParseTargetsFile(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return ts, nil
 }
