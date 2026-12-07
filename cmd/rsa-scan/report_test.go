@@ -124,3 +124,21 @@ func TestReportCmdErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestReportCmdSummaryPlurals(t *testing.T) {
+	dir := t.TempDir()
+	in, ids := writeCBOM(t, dir, "general")
+	rev := filepath.Join(dir, "review.json")
+	os.WriteFile(rev, []byte(`{"version":1,"findings":{"`+ids[0]+`":{"status":"false-positive","reason":"fixture"}}}`), 0o644)
+	_, errs, code := goRun(t, "report", in, "--review", rev, "-o", filepath.Join(dir, "r.html"))
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	if !strings.Contains(errs, "1 finding (0 vendor-controlled) · 1 false positive · ") {
+		t.Errorf("summary not singular: %q", errs)
+	}
+	_, errs, _ = goRun(t, "report", in, "-o", filepath.Join(dir, "r2.html"))
+	if !strings.Contains(errs, "2 findings (0 vendor-controlled) · 0 false positives · ") {
+		t.Errorf("summary not plural: %q", errs)
+	}
+}

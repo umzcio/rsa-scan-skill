@@ -7,11 +7,12 @@ This product includes software developed by the rsa-scan contributors.
 
 The rsa-scan binaries include the following third-party software:
 
-  golang.org/x/crypto   https://go.googlesource.com/crypto
-  golang.org/x/sys      https://go.googlesource.com/sys   (Windows binaries)
+  Go standard library and runtime   https://go.dev
+  golang.org/x/crypto               https://go.googlesource.com/crypto
+  golang.org/x/sys                  https://go.googlesource.com/sys   (Windows binaries)
 
-Both are distributed under the BSD 3-Clause license, reproduced below as it
-appears in each module's LICENSE file:
+All three are distributed under the BSD 3-Clause license, reproduced below
+as it appears in each project's LICENSE file:
 
 Copyright 2009 The Go Authors.
 

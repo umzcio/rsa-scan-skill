@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:814afc5c-009c-474c-a1d4-a3a4414ffdca",
+  "serialNumber": "urn:uuid:51efaa32-2b97-48e8-89ba-2a17a8b690f7",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-06T15:04:00Z",
@@ -929,7 +929,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "5b9fbe72558024ad",
+      "bom-ref": "59d138cf2b7aef78",
       "name": "dependency:cryptography",
       "cryptoProperties": {
         "assetType": "related-crypto-material"
@@ -961,7 +961,7 @@
         },
         {
           "name": "rsa-scan:evidence",
-          "value": "cryptography 42.0.5"
+          "value": "cryptography 46.0.3"
         },
         {
           "name": "rsa-scan:algorithm",
@@ -985,7 +985,7 @@
         },
         {
           "name": "rsa-scan:attr:version",
-          "value": "42.0.5"
+          "value": "46.0.3"
         }
       ]
     },
@@ -1045,7 +1045,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "743500e3b8487fc4",
+      "bom-ref": "997e6953e8a2f836",
       "name": "dependency:golang.org/x/crypto",
       "cryptoProperties": {
         "assetType": "related-crypto-material"
@@ -1077,7 +1077,7 @@
         },
         {
           "name": "rsa-scan:evidence",
-          "value": "golang.org/x/crypto v0.31.0"
+          "value": "golang.org/x/crypto v0.60.0"
         },
         {
           "name": "rsa-scan:algorithm",
@@ -1101,7 +1101,7 @@
         },
         {
           "name": "rsa-scan:attr:version",
-          "value": "v0.31.0"
+          "value": "v0.60.0"
         }
       ]
     },
@@ -1374,7 +1374,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "8748d1bdaae2b33f",
+      "bom-ref": "678542c266dd884f",
       "name": "dependency:jsonwebtoken",
       "cryptoProperties": {
         "assetType": "related-crypto-material"
@@ -1406,7 +1406,7 @@
         },
         {
           "name": "rsa-scan:evidence",
-          "value": "jsonwebtoken ^9.0.0"
+          "value": "jsonwebtoken ^9.0.2"
         },
         {
           "name": "rsa-scan:algorithm",
@@ -1430,13 +1430,13 @@
         },
         {
           "name": "rsa-scan:attr:version",
-          "value": "^9.0.0"
+          "value": "^9.0.2"
         }
       ]
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "23fcb1f0bec9e7ae",
+      "bom-ref": "96b31d435af2d9db",
       "name": "dependency:node-forge",
       "cryptoProperties": {
         "assetType": "related-crypto-material"
@@ -1468,7 +1468,7 @@
         },
         {
           "name": "rsa-scan:evidence",
-          "value": "node-forge 1.3.1"
+          "value": "node-forge 1.3.2"
         },
         {
           "name": "rsa-scan:algorithm",
@@ -1492,7 +1492,7 @@
         },
         {
           "name": "rsa-scan:attr:version",
-          "value": "1.3.1"
+          "value": "1.3.2"
         }
       ]
     },

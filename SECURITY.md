@@ -10,7 +10,8 @@ use the latest commit on the default branch.
 Please report vulnerabilities privately through GitHub Security Advisories:
 on the repository's **Security** tab, choose **Report a vulnerability**. Do
 not open a public issue, pull request or discussion for a suspected
-vulnerability.
+vulnerability. (Maintainers: this needs private vulnerability reporting
+enabled under Settings → Code security.)
 
 Include what you found, the version (`rsa-scan version`) and platform, and
 the steps or input needed to reproduce it. Use synthetic keys and hosts in

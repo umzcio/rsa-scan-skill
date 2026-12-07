@@ -110,9 +110,17 @@ func runReport(args []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "rsa-scan report: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stderr, "%d findings (%d vendor-controlled) · %d false positives · profile %s → %s\n",
-		len(m.Rows), m.VendorCount, len(m.FalsePositives), p, path)
+	fmt.Fprintf(stderr, "%s (%d vendor-controlled) · %s · profile %s → %s\n",
+		count(len(m.Rows), "finding"), m.VendorCount, count(len(m.FalsePositives), "false positive"), p, path)
 	return 0
+}
+
+// count formats n with noun, adding "s" unless n is 1.
+func count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 func readCBOM(path string) (finding.Scan, error) {

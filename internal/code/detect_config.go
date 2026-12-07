@@ -27,7 +27,7 @@ var (
 	kmsUsageRe    = regexp.MustCompile(`\bkey_usage\s*=\s*"([A-Z_]+)"`)
 )
 
-// blockWindow is how many neighbouring lines a Terraform/KMS match may look at
+// blockWindow is how many neighboring lines a Terraform/KMS match may look at
 // for the size, curve or usage attribute of the same resource.
 const blockWindow = 8
 

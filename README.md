@@ -10,11 +10,10 @@ CNSA 2.0 deadlines.
 
 ## Why
 
-On 2 December 2026 the NSA published *Immediate Actions to Push Toward
-Post-Quantum* (PP-26-4956), whose first step is an inventory of the
-algorithms each system uses for key establishment, signatures and
-certificates. Under CNSA 2.0, new acquisitions for national security systems
-must support the CNSA 2.0 algorithms from 1 January 2027, and the final NIST
+On December 2, 2026, the NSA published *Immediate Actions to Push Toward
+Post-Quantum* (PP-26-4956), which calls for an inventory of the algorithms
+each system uses for key establishment, signatures and certificates. Under CNSA 2.0, new acquisitions for national security systems
+must support the CNSA 2.0 algorithms from January 1, 2027, and the final NIST
 IR 8547 (October 2026) deprecates all quantum-vulnerable public-key
 cryptography after 2030 and disallows it after 2035. Key exchange matters
 first: traffic recorded today can be decrypted once a large quantum computer
@@ -59,6 +58,7 @@ and architecture from `skill/rsa-scan/bin/`.
 git clone <repository URL> rsa-scan-skill
 cd rsa-scan-skill
 bash scripts/build.sh                  # builds all six binaries into skill/rsa-scan/bin/ (needs Go)
+mkdir -p ~/.claude/skills
 ln -s "$PWD/skill/rsa-scan" ~/.claude/skills/rsa-scan
 ```
 
@@ -69,14 +69,23 @@ that agent looks for skills.
 
 ### Prebuilt binaries
 
-Tagged releases provide six binaries and a `SHA256SUMS` file:
-`rsa-scan-darwin-arm64`, `rsa-scan-darwin-amd64`, `rsa-scan-linux-amd64`,
-`rsa-scan-linux-arm64`, `rsa-scan-windows-amd64.exe` and
-`rsa-scan-windows-arm64.exe`. Each is a single static binary with no runtime
-dependencies. Check the download before running it:
+Releases (once published) attach six binaries and a `SHA256SUMS` file to
+the repository's Releases page: `rsa-scan-darwin-arm64`,
+`rsa-scan-darwin-amd64`, `rsa-scan-linux-amd64`, `rsa-scan-linux-arm64`,
+`rsa-scan-windows-amd64.exe` and `rsa-scan-windows-arm64.exe`. Each is a
+self-contained binary with no runtime dependencies. Check the download
+before running it:
 
 ```sh
-shasum -a 256 -c SHA256SUMS --ignore-missing
+shasum -a 256 -c SHA256SUMS --ignore-missing   # macOS
+sha256sum -c SHA256SUMS --ignore-missing       # Linux
+```
+
+On Windows, compare the hash PowerShell prints with the binary's line in
+`SHA256SUMS`:
+
+```powershell
+Get-FileHash .\rsa-scan-windows-amd64.exe -Algorithm SHA256
 ```
 
 - **macOS:** signed with a Developer ID certificate and notarized by Apple.
@@ -207,9 +216,9 @@ scan  ->  CBOM  ->  review  ->  report  ->  plan
 | Basis | NIST IR 8547 (final) | NSA CNSA 2.0 |
 | Passes | Hybrids X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and sntrup761x25519; ML-KEM, ML-DSA, SLH-DSA, LMS, XMSS; AES | ML-KEM-1024, ML-DSA-87, SecP384r1MLKEM1024, LMS, XMSS, AES-256 |
 | Quantum-vulnerable algorithms (RSA, ECDSA, ECDH, EdDSA, X25519, DH, DSA) | Fail by 2030 (deprecated) and 2035 (disallowed), at any size | Fail by their CNSA 2.0 category's "exclusively use" year: signing and networking 2030; web, operating systems and other 2033. P-384/P-521 and RSA of 3072 bits or more carry a "CNSA 1.0 interim" note. |
-| Weak today (MD5, SHA-1, RC4, 3DES, RSA under 2048 bits, TLS below 1.2, MD5/SHA-1 certificate signatures) | Fail by 2030 | Fail by their category's year |
+| Weak today (MD5, SHA-1, RC4, 3DES, TLS below 1.2, MD5/SHA-1 certificate signatures, RSA under 2048 bits) | Fail by 2030; also by 2035 when the key is quantum-vulnerable too (RSA under 2048 bits, or an RSA or ECDSA certificate with an MD5/SHA-1 signature) | Fail by their category's year |
 
-The CNSA 2.0 milestone of 1 January 2027 covers purchases, which a scan
+The CNSA 2.0 milestone of January 1, 2027 covers purchases, which a scan
 cannot see, so the `cnsa2` report shows it as a procurement note rather than
 counting findings against it.
 
@@ -315,8 +324,6 @@ architecture; there is no merging of inventories across hosts in v1.
 - Merging inventories from several hosts into one report.
 - Fallback-group awareness in curve lists, so a classical group listed after
   a post-quantum hybrid is ranked as a fallback without a review entry.
-- Continuous integration on macOS, Windows and Linux once the repository is
-  hosted on GitHub.
 
 ## Development
 
@@ -338,7 +345,7 @@ gofmt -l .
 | `internal/cbom` | CycloneDX 1.6 CBOM reading and writing. |
 | `internal/report` | Report model, review sidecar, baseline comparison and the HTML template. |
 | `skill/rsa-scan` | The agent skill: `SKILL.md`, references and the launcher. |
-| `docs` | Rules sources, the review format, demo inputs and screenshots. |
+| `docs` | Rules sources, the review format, screenshots, and the demo (`docs/demo`: synthetic source tree, generator, inputs and [regeneration steps](docs/demo/README.md)). |
 
 `scripts/build.sh` cross-compiles the six binaries (`CGO_ENABLED=0`) into
 `skill/rsa-scan/bin/`, unsigned, for development. `scripts/test-launcher.sh`
@@ -358,7 +365,20 @@ needs the maintainer's Developer ID Application certificate in the keychain
 notarytool keychain profile. To pin the certificate, copy
 `.release.local.example` to `.release.local` (gitignored) and set its hash.
 The macOS binaries are signed and notarized; `dist/` gets all six binaries
-and a `SHA256SUMS` file.
+and a `SHA256SUMS` file. Publishing is a separate, manual step:
+
+```sh
+gh release create vX.Y.Z dist/rsa-scan-vX.Y.Z/*
+```
+
+### Before making this repository public
+
+- Replace the `<repository URL>` placeholder in the install instructions with
+  the real clone URL.
+- Enable private vulnerability reporting (Settings → Code security), which
+  [SECURITY.md](SECURITY.md) relies on.
+- Confirm the test workflow (`.github/workflows/test.yml`) is green on the
+  macOS, Windows and Linux runners.
 
 ## Contributing
 
