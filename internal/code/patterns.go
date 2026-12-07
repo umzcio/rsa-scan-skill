@@ -130,10 +130,16 @@ func init() {
 
 	php := []string{"php"}
 	// openssl_pkey_new defaults to RSA when the key type is absent.
-	add("code.php.pkey-rsa", php, `\bopenssl_pkey_new\s*\(`, "RSA", "", sig)
+	// openssl_pkey_new defaults to RSA for an empty or keytype-less literal
+	// array; a config variable is judged by its OPENSSL_KEYTYPE_* assignment.
+	add("code.php.pkey-rsa", php, `\bopenssl_pkey_new\s*\(\s*(?:\)|\[|array\s*\()(?:[^;]{0,300}?OPENSSL_KEYTYPE_RSA\b)?`, "RSA", "", sig)
 	add("code.php.pkey-ec", php, `\bopenssl_pkey_new\s*\([^;]{0,300}?OPENSSL_KEYTYPE_EC\b`, "ECDSA", "", sig)
 	add("code.php.pkey-dh", php, `\bopenssl_pkey_new\s*\([^;]{0,300}?OPENSSL_KEYTYPE_DH\b`, "DH", "", kx)
 	add("code.php.pkey-dsa", php, `\bopenssl_pkey_new\s*\([^;]{0,300}?OPENSSL_KEYTYPE_DSA\b`, "DSA", "", sig)
+	add("code.php.keytype-rsa", php, `\bOPENSSL_KEYTYPE_RSA\b`, "RSA", "", sig)
+	add("code.php.keytype-ec", php, `\bOPENSSL_KEYTYPE_EC\b`, "ECDSA", "", sig)
+	add("code.php.keytype-dh", php, `\bOPENSSL_KEYTYPE_DH\b`, "DH", "", kx)
+	add("code.php.keytype-dsa", php, `\bOPENSSL_KEYTYPE_DSA\b`, "DSA", "", sig)
 
 	rb := []string{"ruby"}
 	add("code.ruby.rsa", rb, `\bOpenSSL::PKey::RSA\b`, "RSA", "", sig)

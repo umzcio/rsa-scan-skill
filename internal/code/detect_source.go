@@ -23,7 +23,9 @@ var (
 		"ML-KEM": regexp.MustCompile(`(?i)ml[-_]?kem[-_]?(512|768|1024)`),
 		"ML-DSA": regexp.MustCompile(`(?i)ml[-_]?dsa[-_]?(44|65|87)`),
 	}
-	curveRes = []struct {
+	sizeSetterRe  = regexp.MustCompile(`(?:\binitialize|keygen_bits|keysize|key_size)\s*\(`)
+	curveSetterRe = regexp.MustCompile(`(?:\binitialize|ECGenParameterSpec|paramgen_curve_nid|curve_name)\s*\(?`)
+	curveRes      = []struct {
 		name string
 		re   *regexp.Regexp
 	}{
@@ -98,7 +100,7 @@ func detectLine(f File, line, chunk []byte, lineNo int, pats []int) []finding.Fi
 		if superseded(hits, i) {
 			continue
 		}
-		out = append(out, build(f, line, chunk, lineNo, h))
+		out = append(out, build(f, line, chunk, lineNo, h, pats))
 	}
 	return out
 }
@@ -126,7 +128,7 @@ func superseded(hits []hit, i int) bool {
 	return false
 }
 
-func build(f File, line, chunk []byte, lineNo int, h hit) finding.Finding {
+func build(f File, line, chunk []byte, lineNo int, h hit, pats []int) finding.Finding {
 	p := SourcePatterns[h.pat]
 	fd := finding.Finding{
 		Surface:   finding.Surface("code"),
@@ -147,17 +149,19 @@ func build(f File, line, chunk []byte, lineNo int, h hit) finding.Finding {
 	}
 	switch p.Algorithm {
 	case "RSA", "DH", "DSA":
-		if m := keySizeRe.FindSubmatch(callContext(chunk, h.start, true)); m != nil {
+		ctx := callContext(chunk, h.start, true)
+		if m := keySizeRe.FindSubmatch(ctx); m != nil {
+			fd.KeySize, _ = strconv.Atoi(string(m[1]))
+		} else if m := keySizeRe.FindSubmatch(laterSetter(chunk, h.start+len(ctx), pats, sizeSetterRe)); m != nil {
 			fd.KeySize, _ = strconv.Atoi(string(m[1]))
 		}
 	case "ECDSA", "ECDH":
 		if fd.Curve == "" {
 			ctx := callContext(chunk, h.start, false)
-			for _, c := range curveRes {
-				if c.re.Match(ctx) {
-					fd.Curve = c.name
-					break
-				}
+			if c := curveIn(ctx); c != "" {
+				fd.Curve = c
+			} else {
+				fd.Curve = curveIn(laterSetter(chunk, h.start+len(ctx), pats, curveSetterRe))
 			}
 		}
 	case "ML-KEM", "ML-DSA":
@@ -174,6 +178,36 @@ func build(f File, line, chunk []byte, lineNo int, h hit) finding.Finding {
 		}
 	}
 	return fd
+}
+
+func curveIn(b []byte) string {
+	for _, c := range curveRes {
+		if c.re.Match(b) {
+			return c.name
+		}
+	}
+	return ""
+}
+
+// laterSetter handles the two-statement idiom (generator created on one
+// statement, size or curve set on a following one). It searches the text after
+// from, up to the next detector match, for a call matching setter and returns
+// that call's own text. It returns nil when there is none.
+func laterSetter(chunk []byte, from int, pats []int, setter *regexp.Regexp) []byte {
+	if from >= len(chunk) {
+		return nil
+	}
+	region := chunk[from:]
+	for _, pi := range pats {
+		if loc := SourcePatterns[pi].Re.FindIndex(region); loc != nil {
+			region = region[:loc[0]]
+		}
+	}
+	loc := setter.FindIndex(region)
+	if loc == nil {
+		return nil
+	}
+	return callContext(region, loc[0], true)
 }
 
 // callContext returns the text from start up to the end of the call or
