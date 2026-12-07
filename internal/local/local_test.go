@@ -108,7 +108,8 @@ func TestLocalSSHKeys(t *testing.T) {
 			}
 		}
 	}
-	if a := find(fs, "local.ssh.authorized-keys"); len(a) != 2 || a[0].Algorithm != "EdDSA" || a[1].Algorithm != "RSA" || a[1].KeySize != 3072 {
+	if a := find(fs, "local.ssh.authorized-keys"); len(a) != 2 || a[0].Algorithm != "EdDSA" || a[1].Algorithm != "RSA" || a[1].KeySize != 3072 ||
+		a[0].Line != 1 || a[1].Line != 2 {
 		t.Errorf("authorized_keys: %+v", a)
 	}
 	if k := find(fs, "local.ssh.known-hosts"); len(k) != 1 || k[0].Control != "you" {

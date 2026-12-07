@@ -162,3 +162,47 @@ func TestRedactUncappedKeepsLength(t *testing.T) {
 		t.Errorf("uncapped changed plain text: %d runes", utf8.RuneCountInString(got))
 	}
 }
+
+// TestIDFieldsDoNotRunTogether: fields are joined with NUL, so a separator
+// character inside a field cannot make two different findings collide.
+func TestIDFieldsDoNotRunTogether(t *testing.T) {
+	a := base("a|code.x", "e", 1)
+	a.Detector = "d"
+	b := base("a", "e", 1)
+	b.Detector = "code.x|d"
+	fs := []Finding{a, b}
+	AssignIDs(fs)
+	if strings.TrimSuffix(fs[0].ID, "-2") == strings.TrimSuffix(fs[1].ID, "-2") {
+		t.Fatalf("collision: %s %s", fs[0].ID, fs[1].ID)
+	}
+}
+
+// TestIDDuplicatesTieBreakOnFingerprint: duplicates on the same line (or with
+// no line) are ordered by fingerprint, then evidence, never by input order.
+func TestIDDuplicatesTieBreakOnFingerprint(t *testing.T) {
+	mk := func(fp string) Finding {
+		f := base("store:login", "ssh public key", 0)
+		f.Attrs = map[string]string{"fingerprint": fp}
+		return f
+	}
+	a := []Finding{mk("SHA256:c"), mk("SHA256:a"), mk("SHA256:b")}
+	b := []Finding{mk("SHA256:b"), mk("SHA256:c"), mk("SHA256:a")}
+	AssignIDs(a)
+	AssignIDs(b)
+	byFP := func(fs []Finding) map[string]string {
+		m := map[string]string{}
+		for _, f := range fs {
+			m[f.Attrs["fingerprint"]] = f.ID
+		}
+		return m
+	}
+	ma, mb := byFP(a), byFP(b)
+	for fp, id := range ma {
+		if mb[fp] != id {
+			t.Errorf("%s: %s vs %s", fp, id, mb[fp])
+		}
+	}
+	if !strings.HasSuffix(ma["SHA256:c"], "-3") || strings.Contains(ma["SHA256:a"], "-") {
+		t.Errorf("order: %v", ma)
+	}
+}

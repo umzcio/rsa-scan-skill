@@ -92,12 +92,12 @@ func live() ([]finding.Finding, []finding.Skip, []string) {
 func local() ([]finding.Finding, []finding.Skip, int) {
 	f := []finding.Finding{
 		{Surface: "local", Path: "/home/demo/.ssh/id_rsa", Algorithm: "RSA", KeySize: 3072,
-			Line: 1, Use: "key-material", Control: "you", Detector: "local.key.private-key", Evidence: "-----BEGIN OPENSSH PRIVATE KEY-----",
+			Line: 1, Use: "key-material", Control: "you", Detector: "local.ssh.private-key", Evidence: "-----BEGIN OPENSSH PRIVATE KEY-----",
 			Attrs: map[string]string{"fingerprint": "SHA256:Hb5tY2qLw8mPz0cXe3kVn7sRj1dGa9fUo4iNb6rTwQe"}},
-		{Surface: "local", Path: "/home/demo/.ssh/authorized_keys", Algorithm: "EdDSA", Curve: "Ed25519",
+		{Surface: "local", Path: "/home/demo/.ssh/authorized_keys", Line: 1, Algorithm: "EdDSA", Curve: "Ed25519",
 			Use: "key-material", Control: "you", Detector: "local.ssh.authorized-keys", Evidence: "ssh public key",
 			Attrs: map[string]string{"fingerprint": "SHA256:Pq7rWv2nT9kXa4mLe0sHc1bYuJ8dFg5zR3oKiC6vNwB"}},
-		{Surface: "local", Path: "/home/demo/.ssh/known_hosts", Algorithm: "ECDSA", Curve: "P-256",
+		{Surface: "local", Path: "/home/demo/.ssh/known_hosts", Line: 1, Algorithm: "ECDSA", Curve: "P-256",
 			Use: "key-material", Control: "you", Detector: "local.ssh.known-hosts", Evidence: "ssh public key",
 			Attrs: map[string]string{"fingerprint": "SHA256:Mn3bV8cXz1qWe6rTy0uIo4pAs9dFg2hJk5lZx7cVbNm"}},
 		{Surface: "local", Path: "/etc/nginx/certs/api.example.com.crt", Algorithm: "RSA", KeySize: 2048,

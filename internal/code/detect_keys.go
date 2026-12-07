@@ -109,6 +109,8 @@ func DetectKeys(f File) ([]finding.Finding, []finding.Skip) {
 		}
 		if len(marks) == len(infos) { // one armor line per parsed object
 			fd.Evidence, fd.Line = marks[i].label, marks[i].line
+		} else if ki.Line > 0 && keyFile { // an SSH public-key line
+			fd.Line = ki.Line
 		}
 		if ki.Fingerprint != "" {
 			fd.Attrs["fingerprint"] = ki.Fingerprint

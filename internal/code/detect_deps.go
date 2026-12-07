@@ -98,7 +98,7 @@ func DetectDeps(f File) []finding.Finding {
 		}
 		out = append(out, finding.Finding{
 			Surface: "code", Path: f.Rel, Line: n, Algorithm: r.Algorithm, Use: "dependency",
-			Control: "you", Detector: "code.dep." + r.Name, Evidence: strings.TrimSpace(library + " " + version),
+			Control: "you", Detector: "code.dep." + r.Name, Evidence: library, // version in Attrs only: bumps keep the ID
 			Attrs: attrs,
 		})
 	}

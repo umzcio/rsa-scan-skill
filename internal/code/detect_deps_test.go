@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"rsascan/internal/finding"
 )
 
 func TestDetectDepsTable(t *testing.T) {
@@ -71,5 +73,23 @@ func TestDetectDepsScrubsCredentialVersions(t *testing.T) {
 	}
 	if got[2].Attrs["version"] != "^9.0.0" || got[0].Attrs["library"] != "jose" {
 		t.Errorf("%+v", got)
+	}
+}
+
+// TestDetectDepsVersionNotInEvidence: a version bump must not change the
+// finding ID, so the version lives in Attrs only.
+func TestDetectDepsVersionNotInEvidence(t *testing.T) {
+	old := DetectDeps(File{Rel: "requirements.txt", Kind: "manifest:python", Data: []byte("cryptography==41.0.0\n")})
+	cur := DetectDeps(File{Rel: "requirements.txt", Kind: "manifest:python", Data: []byte("cryptography==42.0.5\n")})
+	if len(old) != 1 || len(cur) != 1 {
+		t.Fatalf("%+v %+v", old, cur)
+	}
+	if old[0].Evidence != "cryptography" || cur[0].Attrs["version"] != "42.0.5" {
+		t.Errorf("evidence %q attrs %v", old[0].Evidence, cur[0].Attrs)
+	}
+	finding.AssignIDs(old)
+	finding.AssignIDs(cur)
+	if old[0].ID != cur[0].ID {
+		t.Errorf("version bump changed the ID: %s -> %s", old[0].ID, cur[0].ID)
 	}
 }

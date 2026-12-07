@@ -393,7 +393,7 @@ func (w *walker) sshKeys(rel, class string, data []byte) {
 	}
 	for _, ki := range infos {
 		fd := finding.Finding{
-			Surface: "local", Path: rel, Algorithm: ki.Algorithm, KeySize: ki.KeySize, Curve: ki.Curve,
+			Surface: "local", Path: rel, Line: ki.Line, Algorithm: ki.Algorithm, KeySize: ki.KeySize, Curve: ki.Curve,
 			Use: "key-material", Control: "you", Detector: "local.ssh." + class,
 			Evidence: "ssh public key", Attrs: map[string]string{},
 		}

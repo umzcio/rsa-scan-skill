@@ -379,3 +379,14 @@ func TestSSHCertificateLine(t *testing.T) {
 		t.Errorf("%+v", infos)
 	}
 }
+
+func TestAuthorizedKeysLineNumbers(t *testing.T) {
+	_, edk, _ := ed25519.GenerateKey(rand.Reader)
+	sp, _ := ssh.NewPublicKey(edk.Public())
+	line := ssh.MarshalAuthorizedKey(sp)
+	data := append(append([]byte("# comment\n\n"), line...), append([]byte("garbage\n"), line...)...)
+	infos := ParseAuthorizedKeys(data)
+	if len(infos) != 2 || infos[0].Line != 3 || infos[1].Line != 5 {
+		t.Errorf("%+v", infos)
+	}
+}

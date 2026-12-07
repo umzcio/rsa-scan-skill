@@ -1,36 +1,36 @@
 {
   "version": 1,
   "findings": {
-    "30a7dbffdc1fba03": {
+    "279b72e0bdad775d": {
       "status": "false-positive",
       "reason": "Unit-test fixture; the key is generated in tests and never deployed"
     },
-    "2331ab6b3d458aec": {
+    "50c39d3ed7713a34": {
       "status": "confirmed",
       "severity": "medium",
       "note": "Classical fallback after X25519MLKEM768; exposed only for peers without post-quantum support"
     },
-    "1a0eda6f6852f7ab": {
+    "b09c5f8902c2f83b": {
       "status": "confirmed",
       "severity": "medium",
       "note": "Classical fallback after X25519MLKEM768; exposed only for peers without post-quantum support"
     },
-    "c1d5866335e649c2": {
+    "b6a775e1c692c840": {
       "status": "confirmed",
       "severity": "medium",
       "note": "Classical fallback after X25519MLKEM768; exposed only for peers without post-quantum support"
     },
-    "8328310f682cf87d": {
+    "89ac6399c95ef68c": {
       "status": "confirmed",
       "severity": "medium",
       "note": "The server also accepts X25519MLKEM768; X25519 is what clients without post-quantum support get"
     },
-    "2ee31c8906c7532e": {
+    "9154307de1c3e861": {
       "status": "confirmed",
       "dataLifetimeYears": 10,
       "note": "Wraps the nightly backup keys; backups are retained for 10 years"
     },
-    "a11b4fd057f1b0a0": {
+    "dea43c1ce7e08cbc": {
       "status": "confirmed",
       "note": "Payment session keys; the provider SDK supports an ML-KEM hybrid from its next major release"
     }

@@ -54,6 +54,7 @@ type KeyInfo struct {
 	Curve       string
 	Encrypted   bool   // private key we could not open
 	Fingerprint string // SHA256:<base64> of the PUBLIC key, "" if unknown
+	Line        int    // 1-based line of an SSH public-key line; 0 otherwise
 
 	// Certificate only.
 	Subject, Issuer, SigAlgorithm string
@@ -305,12 +306,13 @@ func parseOpenSSH(b *pem.Block) KeyInfo {
 // Lines that are not SSH public keys are ignored.
 func ParseAuthorizedKeys(data []byte) []KeyInfo {
 	var out []KeyInfo
-	for _, line := range bytes.Split(data, []byte("\n")) {
+	for n, line := range bytes.Split(data, []byte("\n")) {
 		line = bytes.TrimSpace(line)
 		if len(line) == 0 || line[0] == '#' {
 			continue
 		}
 		if ki, ok := parseSSHLine(line); ok {
+			ki.Line = n + 1
 			out = append(out, ki)
 		}
 	}
