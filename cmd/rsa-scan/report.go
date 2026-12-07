@@ -111,7 +111,7 @@ func runReport(args []string, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stderr, "%d findings (%d vendor-controlled) · %d false positives · profile %s → %s\n",
-		len(m.Rows), vendorRows(m.Rows), len(m.FalsePositives), p, path)
+		len(m.Rows), m.VendorCount, len(m.FalsePositives), p, path)
 	return 0
 }
 
@@ -125,15 +125,4 @@ func readCBOM(path string) (finding.Scan, error) {
 		return s, fmt.Errorf("%s: %w", path, err)
 	}
 	return s, nil
-}
-
-// vendorRows counts rows the user cannot fix directly (vendor or CA).
-func vendorRows(rows []report.Row) int {
-	n := 0
-	for _, r := range rows {
-		if r.Control == "vendor" || r.Control == "ca" {
-			n++
-		}
-	}
-	return n
 }

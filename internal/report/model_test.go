@@ -332,16 +332,17 @@ func TestProfileRerender(t *testing.T) {
 }
 
 func TestVendorCountSeparate(t *testing.T) {
-	s := scanOf(vendor, rsaSig)
+	caCert := finding.Finding{Surface: "live", Path: "a.example:443", Algorithm: "RSA", KeySize: 2048, Use: "certificate", Control: "ca", Detector: "live.tls.cert", Evidence: "CN=Intermediate"}
+	s := scanOf(vendor, caCert, rsaSig)
 	m := build(t, s, rules.General, nil, nil)
-	if m.VendorCount != 1 {
+	if m.VendorCount != 2 {
 		t.Errorf("VendorCount = %d", m.VendorCount)
 	}
 	total := 0
 	for _, n := range m.Counts {
 		total += n
 	}
-	if total != 2 {
+	if total != 3 {
 		t.Errorf("counts must still include vendor rows: %v", m.Counts)
 	}
 }

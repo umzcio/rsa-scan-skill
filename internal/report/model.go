@@ -32,7 +32,7 @@ type Model struct {
 	Fixed           []finding.Finding      `json:"fixed"`       // in the baseline, absent now; nil without a baseline
 	Counts          map[rules.Severity]int `json:"counts"`      // Rows only, every severity present
 	FailsBy         map[int]int            `json:"failsBy"`     // Rows failing by each year (a row counts once per year)
-	VendorCount     int                    `json:"vendorCount"` // Rows the user cannot fix (control "vendor"); still in Counts
+	VendorCount     int                    `json:"vendorCount"` // Rows the user cannot fix (control "vendor" or "ca"); still in Counts
 	HasBaseline     bool                   `json:"hasBaseline"`
 	GeneratedAt     time.Time              `json:"generatedAt"`
 }
@@ -127,7 +127,7 @@ func Build(s finding.Scan, r *rules.Rules, p rules.Profile, rev *Review, baselin
 		for _, y := range c.FailsBy {
 			m.FailsBy[y]++
 		}
-		if f.Control == "vendor" {
+		if f.Control == "vendor" || f.Control == "ca" {
 			m.VendorCount++
 		}
 	}

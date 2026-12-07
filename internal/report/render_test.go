@@ -211,3 +211,47 @@ func TestRenderCSPAllowsOnlyTheAppScript(t *testing.T) {
 		t.Errorf("CSP %q lacks %q", csp[1], want)
 	}
 }
+
+// TestRenderCRLFTemplate: browsers hash the script after normalising CRLF and
+// CR to LF, so a CRLF checkout must still produce a hash the browser accepts.
+func TestRenderCRLFTemplate(t *testing.T) {
+	lf := strings.ReplaceAll(templateHTML, "\r\n", "\n")
+	parts, err := splitPage(strings.ReplaceAll(lf, "\n", "\r\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := parts[0] + "{}" + parts[1]
+	if strings.Contains(page, "\r") {
+		t.Fatal("page keeps a CR")
+	}
+	app := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindStringSubmatch(lf)
+	sum := sha256.Sum256([]byte(app[1]))
+	if want := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"; !strings.Contains(page, want) {
+		t.Errorf("CSP lacks the LF-normalised script hash %s", want)
+	}
+}
+
+func TestRenderNoCarriageReturns(t *testing.T) {
+	if out := render(t, build(t, scanOf(rsaKex), rules.General, nil, nil)); strings.Contains(out, "\r") {
+		t.Error("rendered page contains a CR")
+	}
+}
+
+// TestTemplateLookupsAreOwnOnly keeps data-keyed lookups off Object.prototype:
+// constant tables are read through own(), and data-keyed collections are Map
+// or Set, so a skip reason such as "constructor" cannot break rendering.
+func TestTemplateLookupsAreOwnOnly(t *testing.T) {
+	for _, re := range []string{`\b[A-Z][A-Z_]+\[`, `=\s*\{\s*\}`, `\sin\s+[A-Z][A-Z_]+\b`} {
+		if loc := regexp.MustCompile(re).FindStringIndex(templateHTML); loc != nil {
+			t.Errorf("template.html has %q; use own(), Map or Set", templateHTML[loc[0]:loc[1]])
+		}
+	}
+}
+
+// TestTemplateHasScriptFallback: if the script is blocked, the page says so
+// instead of looking like an empty report.
+func TestTemplateHasScriptFallback(t *testing.T) {
+	if !strings.Contains(templateHTML, `id="nojs"`) || !strings.Contains(templateHTML, `$('nojs').hidden = true`) {
+		t.Error("template.html lacks the visible no-script fallback the app hides")
+	}
+}

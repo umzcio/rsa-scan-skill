@@ -25,25 +25,31 @@ const (
 	scriptClose   = "</script>"
 )
 
-// pageParts is the template split around the data, with the CSP allowing only
+var pageParts = sync.OnceValues(func() ([2]string, error) { return splitPage(templateHTML) })
+
+// splitPage returns tmpl split around the data, with the CSP allowing only
 // the page's own script (by hash), so injected markup could not run script
-// even if a data string ever escaped the JSON.
-var pageParts = sync.OnceValues(func() ([2]string, error) {
+// even if a data string ever escaped the JSON. Line endings are normalised to
+// LF first: browsers hash the script after the HTML parser turns CRLF and CR
+// into LF, so a CRLF checkout would otherwise block the script.
+func splitPage(tmpl string) ([2]string, error) {
 	var parts [2]string
-	if strings.Count(templateHTML, dataMarker) != 1 || strings.Count(templateHTML, appHashMarker) != 1 ||
-		strings.Count(templateHTML, appOpen) != 1 {
+	tmpl = strings.ReplaceAll(tmpl, "\r\n", "\n")
+	tmpl = strings.ReplaceAll(tmpl, "\r", "\n")
+	if strings.Count(tmpl, dataMarker) != 1 || strings.Count(tmpl, appHashMarker) != 1 ||
+		strings.Count(tmpl, appOpen) != 1 {
 		return parts, fmt.Errorf("report: template must hold %s, %s and one bare %s exactly once", dataMarker, appHashMarker, appOpen)
 	}
-	_, app, _ := strings.Cut(templateHTML, appOpen)
+	_, app, _ := strings.Cut(tmpl, appOpen)
 	app, _, ok := strings.Cut(app, scriptClose)
 	if !ok {
 		return parts, fmt.Errorf("report: template script is not closed")
 	}
 	sum := sha256.Sum256([]byte(app))
-	page := strings.Replace(templateHTML, appHashMarker, base64.StdEncoding.EncodeToString(sum[:]), 1)
+	page := strings.Replace(tmpl, appHashMarker, base64.StdEncoding.EncodeToString(sum[:]), 1)
 	parts[0], parts[1], _ = strings.Cut(page, dataMarker)
 	return parts, nil
-})
+}
 
 // Render writes the report page for m. The model is embedded as JSON; the
 // page's script renders every string with textContent.

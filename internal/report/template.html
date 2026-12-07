@@ -149,6 +149,7 @@ h3 { font-size: 15px; font-weight: 650; margin: 0 0 10px; }
 
 .note { grid-column: 1; margin: 0; padding: 10px 14px; border: 1px solid var(--note-rule); background: var(--note-bg); border-radius: 6px; font-size: 14px; max-width: 72ch; }
 .note b { margin-right: 6px; }
+.nojs { margin-top: 32px; }
 .delta { grid-column: 1; display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; font-size: 14px; padding: 10px 14px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
 .delta > span { color: var(--ink-2); }
 .delta b { font-size: 17px; color: var(--ink); margin-right: 4px; }
@@ -302,8 +303,8 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
   .wrap { max-width: none; padding: 0; }
   .filters, .skip, .detail, .empty, .legend, #f-clear, #showing, .group-toggle span.hint { display: none !important; }
   .tile.vendor .l::after { content: none; }
-  .grid tbody tr[hidden], .grid tbody[hidden] { display: table-row !important; }
-  .grid tbody[hidden] { display: table-row-group !important; }
+  .grid tbody tr[hidden] { display: table-row !important; }
+  .grid tbody#tb-vendor[hidden] { display: table-row-group !important; }
   .grid { min-width: 0; }
   .table-wrap { overflow: visible; border-top: 1px solid var(--rule); }
   .ev { white-space: pre-wrap; overflow: visible; overflow-wrap: anywhere; }
@@ -332,6 +333,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
 </header>
 
 <main class="wrap">
+  <p class="note nojs" id="nojs">This report needs JavaScript enabled to display findings.</p>
   <section class="summary" aria-labelledby="summary-title">
     <h2 id="summary-title" class="vh">Summary</h2>
     <div class="lede" id="lede"></div>
@@ -491,6 +493,9 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     }
     return parent;
   }
+  // Lookups keyed by data go through own() or Map/Set, so keys such as
+  // "constructor" or "__proto__" never reach Object.prototype.
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined; }
   function str(v) { return typeof v === 'string' ? v : (v === undefined || v === null ? '' : String(v)); }
   function fmtN(n) { return Number(n || 0).toLocaleString('en-US'); }
   function plural(n, one, many) { return fmtN(n) + ' ' + (n === 1 ? one : (many || one + 's')); }
@@ -506,7 +511,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     if (r.keySize) return a + '-' + r.keySize;
     return a;
   }
-  function useText(r) { return USE_LABEL[r.use] || str(r.use); }
+  function useText(r) { return own(USE_LABEL, r.use) || str(r.use); }
   function findingText(r) { var u = useText(r); return algText(r) + (u ? ' ' + u : ''); }
   function fmtDate(s, withTime) {
     if (!s) return '';
@@ -540,13 +545,13 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
   var cov = scan.coverage || {};
   var skipped = Array.isArray(cov.skipped) ? cov.skipped : [];
   var targetsOK = Array.isArray(cov.targetsOK) ? cov.targetsOK : [];
-  var sourcesById = {};
-  (M.sources || []).forEach(function (s) { sourcesById[s.id] = s; });
+  var sourcesById = new Map();
+  (M.sources || []).forEach(function (s) { sourcesById.set(s.id, s); });
   var scanYear = new Date(scan.startedAt || M.generatedAt || Date.now()).getUTCFullYear();
   if (!(scanYear > 1970)) scanYear = new Date().getUTCFullYear();
 
   function haystack(r) {
-    var parts = [r.id, r.path, r.algorithm, algText(r), r.curve, r.use, useText(r), r.detector, r.evidence, r.replacement, r.note, r.cnsaCategory];
+    var parts = [r.id, r.path, r.algorithm, algText(r), r.curve, r.use, useText(r), r.detector, r.evidence, r.replacement, cnsa ? r.note : '', r.cnsaCategory];
     var a = r.attrs || {};
     Object.keys(a).forEach(function (k) { parts.push(a[k]); });
     var v = r.review || {};
@@ -562,11 +567,12 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
   var fpItems = (M.falsePositives || []).map(function (r, i) { return item(r, i, 'fp'); });
   var mine = items.filter(function (it) { return !it.vendor; });
   var vendorItems = items.filter(function (it) { return it.vendor; });
+  var vendorTotal = typeof M.vendorCount === 'number' ? M.vendorCount : vendorItems.length;
 
-  var blindSkips = skipped.filter(function (s) { return REASONS[s.reason] ? REASONS[s.reason][2] : true; }).length;
+  var blindSkips = skipped.filter(function (s) { var info = own(REASONS, s.reason); return info ? info[2] : true; }).length;
   var liveTargets = (function () {
-    var seen = {}, list = [];
-    function addT(a) { a = str(a); if (a && !seen[a]) { seen[a] = true; list.push(a); } }
+    var seen = new Set(), list = [];
+    function addT(a) { a = str(a); if (a && !seen.has(a)) { seen.add(a); list.push(a); } }
     (scan.scope || []).forEach(function (s) {
       s = str(s);
       if (s.indexOf('live:') === 0) addT(s.slice(5).replace(/^[a-z]+:\/\//, ''));
@@ -574,7 +580,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     targetsOK.forEach(addT);
     skipped.forEach(function (s) {
       if (s.reason === 'unreachable' || s.reason === 'refused' || s.reason === 'timeout') {
-        if (seen[str(s.path)] || /:\d+$/.test(str(s.path))) addT(s.path);
+        if (seen.has(str(s.path)) || /:\d+$/.test(str(s.path))) addT(s.path);
       }
     });
     return list;
@@ -652,7 +658,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
       var left = el('div');
       put(left, el('p', 'headline', '0 findings'));
       put(left, el('p', 'sub', 'Nothing you control uses cryptography this scan flags, within what it could read.' +
-        (vendorItems.length ? ' ' + plural(vendorItems.length, 'vendor-controlled item') + ' are listed separately.' : '')));
+        (vendorTotal ? ' ' + plural(vendorTotal, 'vendor-controlled item') + ' are listed separately.' : '')));
       put(z, left, coverageCard());
       put(box, z);
       return;
@@ -673,7 +679,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
 
   (function tiles() {
     var box = $('tiles');
-    var counts = {};
+    var counts = Object.create(null);
     SEV.forEach(function (s) { counts[s] = 0; });
     mine.forEach(function (it) { counts[it.sev]++; });
     SEV.forEach(function (s) {
@@ -681,7 +687,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
       b.type = 'button';
       b.setAttribute('aria-pressed', 'false');
       b.setAttribute('data-sev', s);
-      put(b, el('span', 'n', fmtN(counts[s])), el('span', 'l', SEV_LABEL[s]));
+      put(b, el('span', 'n', fmtN(counts[s])), el('span', 'l', own(SEV_LABEL, s)));
       b.addEventListener('click', function () {
         $('f-severity').value = F.severity === s ? '' : s;
         readFilters();
@@ -693,8 +699,8 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     v.id = 'vendor-tile';
     v.setAttribute('aria-expanded', 'false');
     v.setAttribute('aria-controls', 'tb-vendor');
-    put(v, el('span', 'n', fmtN(vendorItems.length)), el('span', 'l', 'Vendor-controlled'));
-    if (!vendorItems.length) v.disabled = true;
+    put(v, el('span', 'n', fmtN(vendorTotal)), el('span', 'l', 'Vendor-controlled'));
+    if (!vendorTotal) v.disabled = true;
     v.addEventListener('click', function () {
       setVendorOpen(!vendorOpen);
       if (vendorOpen) $('tb-vendor-head').scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -715,11 +721,11 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     }
     var max = Math.max.apply(null, ys.map(function (y) { return fb[y]; }));
     ys.forEach(function (y) {
-      var total = fb[y], ven = 0, cats = {};
+      var total = fb[y], ven = 0, cats = new Set();
       items.forEach(function (it) {
         if (it.years.indexOf(y) < 0) return;
         if (it.vendor) ven++;
-        if (cnsa && it.r.cnsaCategory) cats[it.r.cnsaCategory] = true;
+        if (cnsa && it.r.cnsaCategory) cats.add(str(it.r.cnsaCategory));
       });
       var you = Math.max(total - ven, 0);
       var b = el('button', 'dl-row');
@@ -737,7 +743,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
       var figs = el('span', 'dl-figs');
       put(figs, put(el('span'), el('b', '', fmtN(you)), ' you control'));
       if (ven) put(figs, put(el('span'), el('b', '', fmtN(ven)), ' vendor-controlled'));
-      var cl = Object.keys(cats).map(function (c) { return CATEGORY_SHORT[c] || c; });
+      var cl = Array.from(cats).map(function (c) { return own(CATEGORY_SHORT, c) || c; });
       if (cl.length) put(figs, el('span', 'dl-cats', cl.join(', ')));
       put(b, figs);
       b.setAttribute('aria-label', 'Fails by ' + y + ': ' + fmtN(you) + ' you control, ' + fmtN(ven) + ' vendor-controlled. Select to filter.');
@@ -794,11 +800,12 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
   function makeRow(it) {
     var r = it.r;
     var tr = el('tr');
-    tr.tabIndex = 0;
+    tr.tabIndex = -1;
+    tr.setAttribute('aria-haspopup', 'dialog');
     tr.setAttribute('data-i', String(it.i));
     tr.setAttribute('data-kind', it.kind);
-    put(tr, el('td', 'sev s-' + it.sev, SEV_LABEL[it.sev]));
-    put(tr, el('td', '', SURFACE_LABEL[r.surface] || str(r.surface)));
+    put(tr, el('td', 'sev s-' + it.sev, own(SEV_LABEL, it.sev)));
+    put(tr, el('td', '', own(SURFACE_LABEL, r.surface) || str(r.surface)));
     put(tr, el('td', 'loc', location(r)));
     var td = el('td');
     var what = el('div', 'what', findingText(r));
@@ -843,6 +850,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     $('vendor-toggle').setAttribute('aria-expanded', String(open));
     $('vendor-tile').setAttribute('aria-expanded', String(open));
     updateShowing();
+    ensureCurrent();
   }
   $('vendor-toggle').addEventListener('click', function () { setVendorOpen(!vendorOpen); });
 
@@ -854,16 +862,16 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
   (function filters() {
     var surf = [['', 'All']];
     SURFACES.concat(items.map(function (it) { return str(it.r.surface); })).forEach(function (s) {
-      if (s && !surf.some(function (o) { return o[0] === s; }) && items.some(function (it) { return it.r.surface === s; })) surf.push([s, SURFACE_LABEL[s] || s]);
+      if (s && !surf.some(function (o) { return o[0] === s; }) && items.some(function (it) { return it.r.surface === s; })) surf.push([s, own(SURFACE_LABEL, s) || s]);
     });
     fillSelect('f-surface', surf);
-    fillSelect('f-severity', [['', 'All']].concat(SEV.map(function (s) { return [s, SEV_LABEL[s]]; })));
-    var algs = {};
-    items.forEach(function (it) { if (it.r.algorithm) algs[str(it.r.algorithm)] = true; });
-    fillSelect('f-algorithm', [['', 'All']].concat(Object.keys(algs).sort().map(function (a) { return [a, a]; })));
-    var ys = {};
-    items.forEach(function (it) { it.years.forEach(function (y) { ys[y] = true; }); });
-    fillSelect('f-deadline', [['', 'All']].concat(Object.keys(ys).map(Number).sort(function (a, b) { return a - b; }).map(function (y) { return [String(y), 'Fails by ' + y]; }), [['none', 'No deadline']]));
+    fillSelect('f-severity', [['', 'All']].concat(SEV.map(function (s) { return [s, own(SEV_LABEL, s)]; })));
+    var algs = new Set();
+    items.forEach(function (it) { if (it.r.algorithm) algs.add(str(it.r.algorithm)); });
+    fillSelect('f-algorithm', [['', 'All']].concat(Array.from(algs).sort().map(function (a) { return [a, a]; })));
+    var ys = new Set();
+    items.forEach(function (it) { it.years.forEach(function (y) { ys.add(y); }); });
+    fillSelect('f-deadline', [['', 'All']].concat(Array.from(ys).sort(function (a, b) { return a - b; }).map(function (y) { return [String(y), 'Fails by ' + y]; }), [['none', 'No deadline']]));
     fillSelect('f-delta', [['', 'All'], ['new', 'New since baseline'], ['unchanged', 'Unchanged']]);
     ['f-surface', 'f-severity', 'f-algorithm', 'f-deadline', 'f-delta'].forEach(function (id) { $(id).addEventListener('change', readFilters); });
     var t = 0;
@@ -895,7 +903,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     }
     return true;
   }
-  var shownMain = 0, shownVendor = 0;
+  var shownMain = 0, shownVendor = 0, printing = false;
   function applyFilters() {
     shownMain = 0; shownVendor = 0;
     for (var i = 0; i < items.length; i++) {
@@ -908,6 +916,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     var rows = document.querySelectorAll('.dl-row');
     for (var k = 0; k < rows.length; k++) rows[k].setAttribute('aria-pressed', String(rows[k].getAttribute('data-year') === F.deadline));
     updateShowing();
+    ensureCurrent();
   }
   function filtering() { return !!(F.surface || F.severity || F.algorithm || F.deadline || F.delta || F.q); }
   function updateShowing() {
@@ -915,8 +924,8 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     $('showing').textContent = on
       ? 'Showing ' + fmtN(shownMain) + ' of ' + plural(mine.length, 'finding') + ' you control'
       : plural(mine.length, 'finding') + ' you control, sorted by severity';
-    $('vendor-title').textContent = 'Vendor-controlled: ' + fmtN(vendorItems.length) +
-      (on ? ' (' + fmtN(shownVendor) + ' match)' : '') + (vendorOpen ? '' : ', hidden');
+    $('vendor-title').textContent = 'Vendor-controlled: ' + fmtN(vendorTotal) +
+      (on ? ' (' + fmtN(shownVendor) + ' match)' : '') + (vendorOpen || printing ? '' : ', hidden');
     $('f-clear').disabled = !on;
     $('empty').hidden = !(on && shownMain === 0 && (shownVendor === 0 || !vendorOpen));
   }
@@ -934,7 +943,8 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     failsBy: function (a, b) { return a.minYear - b.minYear; },
     review: function (a, b) {
       var x = (a.r.review || {}).status || '', y = (b.r.review || {}).status || '';
-      return (x in REVIEW_RANK ? REVIEW_RANK[x] : 2) - (y in REVIEW_RANK ? REVIEW_RANK[y] : 2);
+      var rx = own(REVIEW_RANK, x), ry = own(REVIEW_RANK, y);
+      return (rx === undefined ? 2 : rx) - (ry === undefined ? 2 : ry);
     }
   };
   function sortBy(key) {
@@ -961,6 +971,24 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     }
   })();
 
+  // ---- roving tabindex: one tab stop per table, moved by the arrow keys ---
+  var current = new Map();
+  function setCurrent(tr) {
+    var id = tr.closest('table').id, old = current.get(id);
+    if (old && old !== tr) old.tabIndex = -1;
+    tr.tabIndex = 0;
+    current.set(id, tr);
+  }
+  function rowVisible(tr) { return !tr.hidden && !tr.parentNode.hidden; }
+  function ensureCurrent() {
+    ['grid', 'fp-grid'].forEach(function (id) {
+      var cur = current.get(id);
+      if (cur && rowVisible(cur)) return;
+      var rows = $(id).querySelectorAll('tr[data-i]');
+      for (var i = 0; i < rows.length; i++) if (rowVisible(rows[i])) { setCurrent(rows[i]); return; }
+    });
+  }
+
   // ---- detail panel ------------------------------------------------------
   var panel = $('detail'), openTr = null;
   function why(r) {
@@ -983,7 +1011,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     var r = it.r, v = r.review || {};
     var sev = $('d-sev');
     sev.className = 'sev s-' + it.sev;
-    sev.textContent = SEV_LABEL[it.sev] + (it.kind === 'fp' ? ', dismissed as a false positive' : '');
+    sev.textContent = own(SEV_LABEL, it.sev) + (it.kind === 'fp' ? ', dismissed as a false positive' : '');
     $('d-title').textContent = findingText(r);
     $('d-loc').className = 'loc';
     $('d-loc').textContent = location(r);
@@ -997,13 +1025,13 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     var c = sec('Classification under the ' + PROFILE_LABEL + ' profile');
     var fails = it.years.length ? it.years.join(', ') : 'No deadline';
     var pairs = [
-      ['Severity', SEV_LABEL[it.sev]],
+      ['Severity', own(SEV_LABEL, it.sev)],
       ['Passes', yesNo(!!r.passes, false)],
       ['Quantum-vulnerable', yesNo(!!r.quantumVulnerable, true)],
       ['Weak today', yesNo(!!r.weakToday, true)],
       ['Fails by', fails]
     ];
-    if (cnsa && r.cnsaCategory) pairs.push(['CNSA 2.0 category', CATEGORY_LABEL[r.cnsaCategory] || str(r.cnsaCategory)]);
+    if (cnsa && r.cnsaCategory) pairs.push(['CNSA 2.0 category', own(CATEGORY_LABEL, r.cnsaCategory) || str(r.cnsaCategory)]);
     if (r.replacement) pairs.push(['Replacement', str(r.replacement)]);
     if (cnsa && r.note) pairs.push(['Note', str(r.note)]);
     put(c, kv(pairs));
@@ -1020,9 +1048,9 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     if (v.status) rp.push(['Status', v.status === 'false-positive' ? 'False positive' : v.status === 'confirmed' ? 'Confirmed' : str(v.status)]);
     if (v.reason) rp.push(['Reason', str(v.reason)]);
     if (v.note) rp.push(['Note', str(v.note)]);
-    if (v.severity) rp.push(['Severity set to', SEV_LABEL[v.severity] || str(v.severity)]);
+    if (v.severity) rp.push(['Severity set to', own(SEV_LABEL, v.severity) || str(v.severity)]);
     if (v.dataLifetimeYears) rp.push(['Data must stay secret for', plural(v.dataLifetimeYears, 'year')]);
-    if (cnsa && v.cnsaCategory) rp.push(['Category set to', CATEGORY_LABEL[v.cnsaCategory] || str(v.cnsaCategory)]);
+    if (cnsa && v.cnsaCategory) rp.push(['Category set to', own(CATEGORY_LABEL, v.cnsaCategory) || str(v.cnsaCategory)]);
     if (r.detector === 'review.manual') rp.push(['Added by', 'Reviewer']);
     if (rp.length) put(rv, put(el('div', 'review'), kv(rp)));
     else put(rv, el('p', 'muted', 'Not reviewed.'));
@@ -1030,11 +1058,11 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
 
     var wh = sec('Where');
     var wp = [
-      ['Surface', SURFACE_LABEL[r.surface] || str(r.surface)],
+      ['Surface', own(SURFACE_LABEL, r.surface) || str(r.surface)],
       ['Location', str(r.path), 'mono']
     ];
     if (r.line) wp.push(['Line', String(r.line)]);
-    wp.push(['Who can fix it', CONTROL_LABEL[r.control] || str(r.control)]);
+    wp.push(['Who can fix it', own(CONTROL_LABEL, r.control) || str(r.control)]);
     if (r.delta) wp.push(['Since the baseline', r.delta === 'new' ? 'New' : 'Unchanged']);
     wp.push(['Detector', str(r.detector), 'mono'], ['Finding ID', str(r.id), 'mono']);
     put(wh, kv(wp));
@@ -1048,7 +1076,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
       put(body, at);
     }
 
-    var srcs = (r.sources || []).map(function (id) { return sourcesById[id] || { id: id, title: id }; });
+    var srcs = (r.sources || []).map(function (id) { return sourcesById.get(id) || { id: id, title: id }; });
     if (srcs.length) {
       var s = sec('Sources');
       var ul = el('ul', 'd-sources');
@@ -1102,6 +1130,9 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
       var tr = ev.target.closest('tr[data-i]');
       if (tr) openDetail(rowItem(tr));
     });
+    t.addEventListener('focusin', function (ev) {
+      if (ev.target.matches && ev.target.matches('tr[data-i]')) setCurrent(ev.target);
+    });
     t.addEventListener('keydown', function (ev) {
       var tr = ev.target.closest ? ev.target.closest('tr[data-i]') : null;
       if (!tr || ev.target !== tr) return;
@@ -1126,19 +1157,24 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     stat('skips that may hide findings', fmtN(blindSkips), blindSkips > 0);
     if (liveTargets.length) stat('live targets reached', fmtN(liveOK) + ' of ' + fmtN(liveTargets.length), liveOK < liveTargets.length);
 
-    var groups = {};
-    skipped.forEach(function (s) { var k = str(s.reason) || 'unknown'; (groups[k] = groups[k] || []).push(s); });
-    var keys = Object.keys(groups).sort(function (a, b) {
-      var ba = REASONS[a] ? REASONS[a][2] : true, bb = REASONS[b] ? REASONS[b][2] : true;
-      return (bb - ba) || (groups[b].length - groups[a].length) || a.localeCompare(b);
+    var groups = new Map();
+    skipped.forEach(function (s) {
+      var k = str(s.reason) || 'unknown';
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(s);
+    });
+    function blind(k) { var info = own(REASONS, k); return info ? info[2] : true; }
+    var keys = Array.from(groups.keys()).sort(function (a, b) {
+      return (blind(b) - blind(a)) || (groups.get(b).length - groups.get(a).length) || a.localeCompare(b);
     });
     var box = $('skipgroups');
     if (!keys.length) put(box, el('p', 'muted', 'Nothing was skipped.'));
     keys.forEach(function (k) {
-      var info = REASONS[k] || [k, '', true];
+      var list = groups.get(k);
+      var info = own(REASONS, k) || [k, '', true];
       var d = el('details', 'skipgroup' + (info[2] ? ' blind' : ''));
       var sm = el('summary');
-      put(sm, el('b', '', info[0]), el('span', 'cnt', fmtN(groups[k].length)));
+      put(sm, el('b', '', info[0]), el('span', 'cnt', fmtN(list.length)));
       put(sm, el('span', 'why', (info[2] ? 'May hide findings. ' : '') + info[1]));
       put(d, sm);
       var filled = false;
@@ -1147,13 +1183,13 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
         filled = true;
         var ul = el('ul', 'skiplist');
         var frag = document.createDocumentFragment();
-        groups[k].slice(0, LIST_CAP).forEach(function (s) {
+        list.slice(0, LIST_CAP).forEach(function (s) {
           var li = el('li', 'mono', s.path);
           if (s.detail) put(li, el('span', 'd', s.detail));
           frag.appendChild(li);
         });
         ul.appendChild(frag);
-        if (groups[k].length > LIST_CAP) put(ul, el('li', 'more', '+' + fmtN(groups[k].length - LIST_CAP) + ' more not shown here; the CBOM lists every path.'));
+        if (list.length > LIST_CAP) put(ul, el('li', 'more', '+' + fmtN(list.length - LIST_CAP) + ' more not shown here; the CBOM lists every path.'));
         put(d, ul);
       }
       d.addEventListener('toggle', function () { if (d.open) fill(); });
@@ -1171,7 +1207,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
         put(tr, el('td', ok ? 'st-ok' : 'st-bad', ok ? (notes.length ? 'Reached, partly' : 'Reached') : 'Not reached'));
         var td = el('td');
         notes.forEach(function (s) {
-          var info = REASONS[s.reason];
+          var info = own(REASONS, s.reason);
           put(td, el('div', '', (info ? info[0] : str(s.reason)) + (s.detail ? ': ' + str(s.detail) : '')));
         });
         if (!notes.length) put(td, el('span', 'muted', ok ? 'All probes answered' : ''));
@@ -1200,11 +1236,16 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
   $('generated').textContent = 'Built ' + (fmtDate(M.generatedAt, true) || '') + ' by rsa-scan ' + (str(scan.scannerVersion) || '') +
     '. Everything in this page is embedded in the file; it makes no network requests.';
 
+  ensureCurrent();
+  $('nojs').hidden = true;
+
   // ---- print: expand everything ------------------------------------------
   var printState = null;
   window.addEventListener('beforeprint', function () {
     var ds = document.querySelectorAll('details');
-    printState = { open: [], vendor: vendorOpen };
+    printState = { open: [] };
+    printing = true;
+    updateShowing();
     for (var i = 0; i < ds.length; i++) {
       printState.open.push(ds[i].open);
       if (ds[i].fillList) ds[i].fillList();
@@ -1216,6 +1257,8 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     var ds = document.querySelectorAll('details');
     for (var i = 0; i < ds.length && i < printState.open.length; i++) ds[i].open = printState.open[i];
     printState = null;
+    printing = false;
+    updateShowing();
   });
 })();
 </script>
