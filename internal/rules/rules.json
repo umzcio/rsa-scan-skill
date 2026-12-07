@@ -368,7 +368,17 @@
       {"detectorPrefix": "code.config.", "detectorContains": "apache", "category": "web"},
       {"detectorPrefix": "code.config.", "detectorContains": "httpd", "category": "web"},
       {"detectorPrefix": "code.config.", "detectorContains": "haproxy", "category": "web"},
-      {"detectorPrefix": "code.config.", "detectorContains": "caddy", "category": "web"}
+      {"detectorPrefix": "code.config.", "detectorContains": "caddy", "category": "web"},
+      {"detectorPrefix": "local.config.", "detectorContains": "vpn", "category": "network"},
+      {"detectorPrefix": "local.config.", "detectorContains": "ipsec", "category": "network"},
+      {"detectorPrefix": "local.config.", "detectorContains": "wireguard", "category": "network"},
+      {"detectorPrefix": "local.config.", "detectorContains": "ssh", "category": "network"},
+      {"detectorPrefix": "local.config.", "detectorContains": "tls", "category": "web"},
+      {"detectorPrefix": "local.config.", "detectorContains": "nginx", "category": "web"},
+      {"detectorPrefix": "local.config.", "detectorContains": "apache", "category": "web"},
+      {"detectorPrefix": "local.config.", "detectorContains": "httpd", "category": "web"},
+      {"detectorPrefix": "local.config.", "detectorContains": "haproxy", "category": "web"},
+      {"detectorPrefix": "local.config.", "detectorContains": "caddy", "category": "web"}
     ],
     "defaultCategory": "other",
     "interimNote": "CNSA 1.0 interim — allowed until {year}",

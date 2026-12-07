@@ -187,9 +187,11 @@ Other statements used (secondary):
   X25519MLKEM768 (contains ML-KEM-768).
 
 How the rules use it: under `cnsa2`, each finding maps to a category from its
-detector ID (`live.tls.*` → `web`; `live.ssh.*`, `local.ssh.*`, VPN/router
-config → `network`; code-signing/firmware → `signing`; `local.truststore` →
-`os`; everything else → `other`). A finding that does not pass, or is quantum
+detector ID (`live.tls.*` and web-server config such as nginx, Apache and
+HAProxy → `web`; `live.ssh.*`, `local.ssh.*` (which includes keys found in
+SSH directories), SSH and VPN/router config → `network`; code-signing/firmware
+→ `signing`; `local.truststore` → `os`; everything else → `other`). Config
+rules apply the same way to `code.config.*` and `local.config.*` findings. A finding that does not pass, or is quantum
 vulnerable, fails by that category's "exclusively use by" year.
 
 Differences from spec:

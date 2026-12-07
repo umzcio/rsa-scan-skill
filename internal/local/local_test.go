@@ -89,7 +89,7 @@ func TestLocalSSHKeys(t *testing.T) {
 	if cov.FilesRead != 4 || len(cov.Skipped) != 0 {
 		t.Fatalf("coverage %+v", cov)
 	}
-	ed := find(fs, "local.key.private-key")
+	ed := find(fs, "local.ssh.private-key")
 	if len(ed) != 2 {
 		t.Fatalf("private keys: %+v", ed)
 	}
@@ -345,5 +345,44 @@ func TestStoreCertsEvidenceCapped(t *testing.T) {
 	}
 	if n := len([]rune(fds[0].Evidence)); n == 0 || n > 200 || !strings.Contains(fds[0].Evidence, "Long Example Name") {
 		t.Errorf("evidence (%d runes) %q", n, fds[0].Evidence)
+	}
+}
+
+// TestLocalSSHDirectoryKeysShareSSHCategory: keys in an SSH directory are SSH
+// keys, so a private key and its .pub land in the same cnsa2 category, and
+// local config findings are categorized like their code counterparts.
+func TestLocalSSHDirectoryKeysShareSSHCategory(t *testing.T) {
+	home, sys, extra := t.TempDir(), t.TempDir(), t.TempDir()
+	fx := makeSSH(t)
+	rk, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rsaPEM := pemOf(t, &pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rk)})
+	sp, _ := ssh.NewPublicKey(&rk.PublicKey)
+	write(t, filepath.Join(home, ".ssh", "id_rsa"), rsaPEM, 0o600)
+	write(t, filepath.Join(home, ".ssh", "id_rsa.pub"), ssh.MarshalAuthorizedKey(sp), 0o600)
+	write(t, filepath.Join(sys, "ssh", "ssh_host_ed25519_key"), fx.edPriv, 0o600)
+	write(t, filepath.Join(sys, "ssh", "sshd_config"), []byte("KexAlgorithms curve25519-sha256\n"), 0o644)
+	write(t, filepath.Join(sys, "nginx", "nginx.conf"), []byte("ssl_ecdh_curve prime256v1;\n"), 0o644)
+	write(t, filepath.Join(extra, "tls", "server.key"), rsaPEM, 0o600)
+	fs, _ := Scan(Options{Home: home, SystemRoots: []string{sys}, ExtraPaths: []string{extra}})
+	r, err := rules.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"id_rsa": "local.ssh.private-key network", "id_rsa.pub": "local.ssh.public-key network",
+		"ssh_host_ed25519_key": "local.ssh.private-key network", "sshd_config": "local.config.sshd network",
+		"nginx.conf": "local.config.nginx web", "server.key": "local.key.private-key other",
+	}
+	got := map[string]string{}
+	for _, f := range fs {
+		got[filepath.Base(f.Path)] = f.Detector + " " + r.Classify(f, rules.CNSA2).CNSACategory
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s: got %q, want %q", k, got[k], v)
+		}
 	}
 }

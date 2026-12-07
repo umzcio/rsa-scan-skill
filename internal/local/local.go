@@ -341,13 +341,29 @@ func readHead(path string) ([]byte, error) {
 	return buf[:n], nil
 }
 
-// add rewrites a code finding into a local one.
+// add rewrites a code finding into a local one. Keys found in an SSH
+// directory are SSH keys (local.ssh.<kind>), like the .pub files beside them.
 func (w *walker) add(fd finding.Finding, path string) {
 	fd.Surface = "local"
 	fd.Path = filepath.ToSlash(path)
 	fd.Control = "you"
-	fd.Detector = "local." + strings.TrimPrefix(fd.Detector, "code.")
+	if kind, ok := strings.CutPrefix(fd.Detector, "code.key."); ok && inSSHDir(path) {
+		fd.Detector = "local.ssh." + kind
+	} else {
+		fd.Detector = "local." + strings.TrimPrefix(fd.Detector, "code.")
+	}
 	w.findings = append(w.findings, fd)
+}
+
+// inSSHDir reports whether path lies under an SSH directory: ~/.ssh, /etc/ssh
+// or %ProgramData%\ssh.
+func inSSHDir(path string) bool {
+	for _, c := range strings.Split(strings.ToLower(filepath.ToSlash(filepath.Dir(path))), "/") {
+		if c == ".ssh" || c == "ssh" {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *walker) codeKeys(f code.File) {
