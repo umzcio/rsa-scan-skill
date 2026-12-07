@@ -65,7 +65,7 @@ func TestWalkVisitsClaimed(t *testing.T) {
 		"conf/nginx.conf":      "config:nginx.conf",
 		"main.tf":              "config:tf",
 		"a.env.example":        "config:env",
-		"sneaky.yaml":          "keymaterial",
+		"sneaky.yaml":          "config:yaml",
 		"cert.p12":             "keymaterial",
 		"ui.tsx":               "source:typescript",
 		"requirements-dev.txt": "manifest:python",
@@ -109,6 +109,7 @@ func TestWalkSingleFileRoot(t *testing.T) {
 func TestWalkExcludesVendored(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "node_modules/lib/index.js", []byte("x"))
+	write(t, root, "node_modules/lib/sub/b.js", []byte("x"))
 	write(t, root, "src/a.js", []byte("x"))
 	files, _, cov := collect(root, Options{})
 	if _, ok := files["node_modules/lib/index.js"]; ok {
@@ -116,6 +117,15 @@ func TestWalkExcludesVendored(t *testing.T) {
 	}
 	if s, ok := skipFor(cov, "node_modules"); !ok || s.Reason != "excluded-dir" {
 		t.Errorf("node_modules skip = %+v, %v", s, ok)
+	}
+	n := 0
+	for _, s := range cov.Skipped {
+		if s.Reason == "excluded-dir" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("excluded-dir skips = %d, want 1", n)
 	}
 	files, _, cov = collect(root, Options{IncludeVendored: true})
 	if _, ok := files["node_modules/lib/index.js"]; !ok {
@@ -253,7 +263,9 @@ func TestWalkCoverageCountsMatch(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "vendor"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.Symlink("a.py", filepath.Join(root, "alink.py")) // not a regular file
+	if err := os.Symlink("a.py", filepath.Join(root, "alink.py")); err != nil { // not a regular file
+		t.Skipf("symlinks unavailable: %v", err)
+	}
 	_, _, cov := collect(root, Options{})
 	fileSkips := 0
 	for _, s := range cov.Skipped {
@@ -263,5 +275,44 @@ func TestWalkCoverageCountsMatch(t *testing.T) {
 	}
 	if cov.FilesRead+fileSkips != regular {
 		t.Errorf("FilesRead %d + skips %d != %d regular files; skipped=%+v", cov.FilesRead, fileSkips, regular, cov.Skipped)
+	}
+}
+
+func TestReadFileTooLarge(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "f.js")
+	if err := os.WriteFile(p, bytes.Repeat([]byte("a"), 100), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readFile(p, 99); err != errTooLarge {
+		t.Errorf("max 99: err = %v, want errTooLarge", err)
+	}
+	if d, err := readFile(p, 100); err != nil || len(d) != 100 {
+		t.Errorf("max 100: len=%d err=%v", len(d), err)
+	}
+}
+
+func TestWalkUnclaimedPEMSniff(t *testing.T) {
+	root := t.TempDir()
+	pem := []byte("-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n")
+	write(t, root, "id_rsa", pem)
+	write(t, root, "server.key.bak", pem)
+	write(t, root, "notes.txt", []byte("plain"))
+	write(t, root, "bin.dat", append([]byte("\x00"), pem...))
+	files, _, cov := collect(root, Options{})
+	for _, rel := range []string{"id_rsa", "server.key.bak"} {
+		if f, ok := files[rel]; !ok || f.Kind != "keymaterial" || len(f.Data) == 0 {
+			t.Errorf("%s: %+v ok=%v", rel, f, ok)
+		}
+	}
+	for _, rel := range []string{"notes.txt", "bin.dat"} {
+		if _, ok := files[rel]; ok {
+			t.Errorf("%s visited", rel)
+		}
+		if s, ok := skipFor(cov, rel); !ok || s.Reason != "type-not-claimed" {
+			t.Errorf("%s skip = %+v", rel, s)
+		}
+	}
+	if cov.FilesRead != 2 {
+		t.Errorf("FilesRead = %d", cov.FilesRead)
 	}
 }

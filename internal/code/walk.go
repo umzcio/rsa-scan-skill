@@ -4,6 +4,7 @@ package code
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -130,14 +131,22 @@ func Walk(root string, opt Options, visit func(File)) finding.Coverage {
 	handleFile := func(rel, abs string, size int64) {
 		kind := classify(filepath.Base(abs))
 		if kind == "" {
-			skip(rel, "type-not-claimed", "")
-			return
+			// R13: an unclaimed text file that starts like PEM is key material.
+			if size > opt.MaxFileSize || !looksLikePEM(abs) {
+				skip(rel, "type-not-claimed", "")
+				return
+			}
+			kind = "keymaterial"
 		}
 		if size > opt.MaxFileSize {
 			skip(rel, "too-large", "")
 			return
 		}
 		data, err := readFile(abs, opt.MaxFileSize)
+		if err == errTooLarge {
+			skip(rel, "too-large", "grew while reading")
+			return
+		}
 		if err != nil {
 			skip(rel, "unreadable", err.Error())
 			return
@@ -146,9 +155,6 @@ func Walk(root string, opt Options, visit func(File)) finding.Coverage {
 			if bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0 {
 				skip(rel, "binary", "")
 				return
-			}
-			if bytes.Contains(data[:min(len(data), pemSniffLen)], []byte("-----BEGIN ")) {
-				kind = "keymaterial"
 			}
 		}
 		cov.FilesRead++
@@ -208,12 +214,37 @@ func Walk(root string, opt Options, visit func(File)) finding.Coverage {
 	return cov
 }
 
-// readFile reads at most max bytes (a file that grew since stat is truncated).
+var errTooLarge = errors.New("file exceeds size limit")
+
+// readFile reads the whole file, or returns errTooLarge if it exceeds max
+// bytes (for example because it grew after stat).
 func readFile(path string, max int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, max))
+	data, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > max {
+		return nil, errTooLarge
+	}
+	return data, nil
+}
+
+// looksLikePEM reports whether the file is non-binary (no NUL in the first
+// 8 KB) and its first 4 KB contains a PEM armor line.
+func looksLikePEM(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head, _ := io.ReadAll(io.LimitReader(f, binarySniffLen))
+	if bytes.IndexByte(head, 0) >= 0 {
+		return false
+	}
+	return bytes.Contains(head[:min(len(head), pemSniffLen)], []byte("-----BEGIN "))
 }
