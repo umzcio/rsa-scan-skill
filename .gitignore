@@ -5,3 +5,4 @@
 !**/testdata/**
 .superpowers/
 .release.local
+.DS_Store

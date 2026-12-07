@@ -15,6 +15,7 @@ set -euo pipefail
 
 readonly TEAM_ID="V2P99VF75Q"
 readonly NOTARY_PROFILE="notary"
+readonly CERT_KIND="Developer ID Application"
 readonly SIGN_IDENTIFIER="com.zapps.rsa-scan"
 readonly TARGETS=(darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64)
 readonly EXPECTED=(rsa-scan-darwin-arm64 rsa-scan-darwin-amd64 rsa-scan-linux-amd64
@@ -120,6 +121,9 @@ done
 identity="${RELEASE_IDENTITY:-}"
 if [[ -z $identity && -f .release.local ]]; then
   identity="$(sed -n 's/^RELEASE_IDENTITY="\{0,1\}\([0-9A-Fa-f]\{40\}\)"\{0,1\}[[:space:]]*$/\1/p' .release.local | head -n 1)"
+  if [[ -z $identity ]] && grep -q 'RELEASE_IDENTITY' .release.local; then
+    die "RELEASE_IDENTITY in .release.local must be a 40-character certificate hash"
+  fi
 fi
 if [[ -n $identity ]]; then
   [[ $identity =~ ^[0-9A-Fa-f]{40}$ ]] || die "RELEASE_IDENTITY must be a 40-character certificate hash"
@@ -129,11 +133,11 @@ all="$(security find-identity -v -p codesigning)"
 if [[ -n $identity ]]; then
   match="$(grep -F "$identity" <<<"$all" || true)"
 else
-  match="$(grep -F "Developer ID Application:" <<<"$all" | grep -F "($TEAM_ID)\"" || true)"
+  match="$(grep -F "$CERT_KIND:" <<<"$all" | grep -F "($TEAM_ID)\"" || true)"
 fi
 [[ -n $match ]] || die "no valid signing identity found for team $TEAM_ID"
 (($(grep -c . <<<"$match") == 1)) || die "more than one signing identity matches; set RELEASE_IDENTITY in .release.local"
-[[ $match == *"Developer ID Application:"* ]] || die "the identity is not a Developer ID Application certificate"
+[[ $match == *"$CERT_KIND:"* ]] || die "the identity is not a Developer ID Application certificate"
 [[ $match == *"($TEAM_ID)\""* ]] || die "refusing to sign with a certificate from outside team $TEAM_ID"
 # Signing by hash (the second field of the line) keeps names out of logs.
 sign_id="$(awk '{print $2}' <<<"$match")"
