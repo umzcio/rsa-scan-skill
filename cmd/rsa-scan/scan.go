@@ -13,10 +13,12 @@ import (
 	"rsascan/internal/cbom"
 	"rsascan/internal/code"
 	"rsascan/internal/finding"
+	"rsascan/internal/local"
 	"rsascan/internal/rules"
 )
 
-const scanUsage = "usage: rsa-scan scan --code <path> [--code <path>...] [--profile general|cnsa2] [--include-vendored] [-o <file>]\n"
+const scanUsage = "usage: rsa-scan scan [--code <path>...] [--local] [--local-path <path>...] [--profile general|cnsa2] [--include-vendored] [-o <file>]\n" +
+	"  give at least one of --code, --local or --local-path\n"
 
 // multiFlag collects a repeatable string flag.
 type multiFlag []string
@@ -29,6 +31,9 @@ func runScan(args []string, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	var roots multiFlag
 	fs.Var(&roots, "code", "directory or file to scan for cryptography (repeatable)")
+	localScan := fs.Bool("local", false, "scan this machine: ~/.ssh, system key and config directories, OS certificate stores")
+	var localPaths multiFlag
+	fs.Var(&localPaths, "local-path", "extra file or directory for the local scan (repeatable; implies --local)")
 	profile := fs.String("profile", "general", "rules profile: general or cnsa2")
 	vendored := fs.Bool("include-vendored", false, "also scan vendored and dependency directories")
 	out := fs.String("o", "", "output CBOM path (default ./rsa-scan-output/<date>/inventory.cbom.json)")
@@ -39,7 +44,8 @@ func runScan(args []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "rsa-scan scan: unexpected argument %q\n%s", fs.Arg(0), scanUsage)
 		return 2
 	}
-	if len(roots) == 0 {
+	doLocal := *localScan || len(localPaths) > 0
+	if len(roots) == 0 && !doLocal {
 		fmt.Fprintf(stderr, "rsa-scan scan: no surface given\n%s", scanUsage)
 		return 2
 	}
@@ -81,6 +87,14 @@ func runScan(args []string, stderr io.Writer) int {
 			}
 		}
 		scan.Scope = append(scan.Scope, "code:"+abs)
+		scan.Findings = append(scan.Findings, fds...)
+		scan.Coverage.FilesRead += cov.FilesRead
+		scan.Coverage.Skipped = append(scan.Coverage.Skipped, cov.Skipped...)
+		scan.Coverage.TargetsOK = append(scan.Coverage.TargetsOK, cov.TargetsOK...)
+	}
+	if doLocal {
+		fds, cov := local.Scan(local.Options{ExtraPaths: localPaths})
+		scan.Scope = append(scan.Scope, "local")
 		scan.Findings = append(scan.Findings, fds...)
 		scan.Coverage.FilesRead += cov.FilesRead
 		scan.Coverage.Skipped = append(scan.Coverage.Skipped, cov.Skipped...)

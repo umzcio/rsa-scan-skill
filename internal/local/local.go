@@ -6,6 +6,7 @@ package local
 
 import (
 	"bytes"
+	"encoding/pem"
 	"errors"
 	"io"
 	"io/fs"
@@ -21,9 +22,11 @@ import (
 
 // Options configures a local scan.
 type Options struct {
-	ExtraPaths  []string // files or directories named by the user
-	Home        string   // default os.UserHomeDir
-	SystemRoots []string // default per-OS
+	ExtraPaths []string // files or directories named by the user
+	Home       string   // default os.UserHomeDir
+	// SystemRoots defaults to the per-OS system directories; left nil, the
+	// scan also reads the OS certificate stores and trust roots.
+	SystemRoots []string
 }
 
 const (
@@ -44,20 +47,75 @@ const (
 // machine. It never writes anything.
 func Scan(opt Options) ([]finding.Finding, finding.Coverage) {
 	var exclude []string
-	if opt.SystemRoots == nil {
+	defaults := opt.SystemRoots == nil
+	if defaults {
 		opt.SystemRoots = defaultSystemRoots()
 		exclude = defaultExcludes()
 	}
 	out, cov := scanFiles(opt, exclude)
-	sf, ss := scanStores(opt)
-	out = append(out, sf...)
-	cov.Skipped = append(cov.Skipped, ss...)
+	if defaults {
+		sf, sc := scanStores(opt)
+		out = append(out, sf...)
+		cov.FilesRead += sc.FilesRead
+		cov.Skipped = append(cov.Skipped, sc.Skipped...)
+	}
 	finding.AssignIDs(out)
 	return out, cov
 }
 
-// scanStores scans OS certificate stores. Task 9 fills this in.
-func scanStores(Options) ([]finding.Finding, []finding.Skip) { return nil, nil }
+// stores collects what the per-OS scanStores reads from certificate stores.
+// Each store read counts once in FilesRead; a store that cannot be read is
+// one Skip at "store:<name>".
+type stores struct {
+	findings []finding.Finding
+	cov      finding.Coverage
+}
+
+func (s *stores) fail(name string, reason finding.SkipReason, detail string) {
+	s.cov.Skipped = append(s.cov.Skipped, finding.Skip{Path: "store:" + name, Reason: reason, Detail: detail})
+}
+
+// certs records the certificates in a PEM stream read from store name. Each
+// block is parsed on its own, so one bad certificate costs only itself.
+func (s *stores) certs(name string, data []byte, control finding.Control, detector string) {
+	s.cov.FilesRead++
+	fds, skips := storeCerts(name, data)
+	for i := range fds {
+		fds[i].Control, fds[i].Detector = control, detector
+	}
+	s.findings = append(s.findings, fds...)
+	s.cov.Skipped = append(s.cov.Skipped, skips...)
+}
+
+// storeCerts parses the CERTIFICATE blocks of a PEM stream into local
+// findings at Path "store:<name>". A store has no line numbers, so Evidence
+// is the certificate subject, which also keeps IDs stable across store order.
+func storeCerts(name string, data []byte) ([]finding.Finding, []finding.Skip) {
+	path := "store:" + name
+	var out []finding.Finding
+	var skips []finding.Skip
+	for {
+		var b *pem.Block
+		b, data = pem.Decode(data)
+		if b == nil {
+			break
+		}
+		if b.Type != "CERTIFICATE" {
+			continue
+		}
+		fds, sk := code.DetectKeys(code.File{Rel: path, Abs: path, Data: pem.EncodeToMemory(b), Kind: "keymaterial"})
+		skips = append(skips, sk...)
+		for _, fd := range fds {
+			fd.Surface, fd.Path, fd.Line = "local", path, 0
+			fd.Evidence = fd.Attrs["subject"]
+			if fd.Evidence == "" {
+				fd.Evidence = "certificate"
+			}
+			out = append(out, fd)
+		}
+	}
+	return out, skips
+}
 
 type walker struct {
 	exclude  []string

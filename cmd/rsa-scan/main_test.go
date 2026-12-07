@@ -1,16 +1,23 @@
 package main
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"rsascan/internal/cbom"
+	"rsascan/internal/finding"
 )
 
 var testBin string
@@ -209,5 +216,99 @@ func TestScanCmdBadArgs(t *testing.T) {
 	_, errs, code = goRun(t, "scan", "--code", "testdata/repo", "extra")
 	if code != 2 || !strings.Contains(errs, "usage") {
 		t.Errorf("positional: code=%d stderr=%q", code, errs)
+	}
+}
+
+// runIsolated runs the binary with HOME pointing at an empty directory, so a
+// local scan reads no real ~/.ssh.
+func runIsolated(t *testing.T, args ...string) (string, int) {
+	t.Helper()
+	home := t.TempDir()
+	cmd := exec.Command(testBin, args...)
+	cmd.Env = append(os.Environ(), "HOME="+home, "USERPROFILE="+home)
+	var errb strings.Builder
+	cmd.Stderr = &errb
+	err := cmd.Run()
+	if ee, ok := err.(*exec.ExitError); ok {
+		return errb.String(), ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return errb.String(), 0
+}
+
+func readScan(t *testing.T, path string) finding.Scan {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := cbom.Unmarshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestScanCmdLocal(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "x.json")
+	errs, code := runIsolated(t, "scan", "--local", "-o", out)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	s := readScan(t, out)
+	if !slices.Contains(s.Scope, "local") {
+		t.Errorf("scope %v lacks local", s.Scope)
+	}
+	stores := 0
+	for _, f := range s.Findings {
+		if strings.HasPrefix(f.Path, "store:") {
+			stores++
+		}
+	}
+	if s.Coverage.FilesRead == 0 && stores == 0 {
+		t.Errorf("local scan read nothing: coverage %+v", s.Coverage)
+	}
+}
+
+func TestScanCmdLocalPathWithCode(t *testing.T) {
+	dir := t.TempDir()
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPath := filepath.Join(dir, "service.key")
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "x.json")
+	errs, code := runIsolated(t, "scan", "--code", "testdata/repo", "--local-path", keyPath, "-o", out)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	s := readScan(t, out)
+	if len(s.Scope) != 2 || !strings.HasPrefix(s.Scope[0], "code:") || s.Scope[1] != "local" {
+		t.Fatalf("scope %v", s.Scope)
+	}
+	var codeN, keyN int
+	ids := map[string]bool{}
+	for _, f := range s.Findings {
+		if ids[f.ID] || f.ID == "" {
+			t.Errorf("duplicate or empty id %+v", f)
+		}
+		ids[f.ID] = true
+		switch {
+		case f.Surface == "code":
+			codeN++
+		case f.Surface == "local" && f.Path == filepath.ToSlash(keyPath):
+			keyN++
+			if f.Algorithm != "ECDSA" || f.Control != "you" {
+				t.Errorf("local key finding %+v", f)
+			}
+		}
+	}
+	if codeN == 0 || keyN != 1 {
+		t.Errorf("code findings %d, local-path findings %d", codeN, keyN)
 	}
 }

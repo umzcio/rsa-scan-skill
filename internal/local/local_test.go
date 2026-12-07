@@ -299,3 +299,31 @@ func TestLinuxRootsUseLetsEncryptArchive(t *testing.T) {
 		t.Errorf("roots %v", roots)
 	}
 }
+
+func TestStoreCertsFromPEMStream(t *testing.T) {
+	s := &stores{}
+	data := append(caBundle(t, 2), []byte("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")...)
+	s.certs("Example", data, "vendor", "local.truststore")
+	if len(s.findings) != 2 || s.cov.FilesRead != 1 {
+		t.Fatalf("findings %+v coverage %+v", s.findings, s.cov)
+	}
+	for _, f := range s.findings {
+		if f.Path != "store:Example" || f.Surface != "local" || f.Line != 0 || f.Evidence != f.Attrs["subject"] || f.Evidence == "" {
+			t.Errorf("bad finding %+v", f)
+		}
+	}
+	if len(s.cov.Skipped) != 1 || s.cov.Skipped[0].Path != "store:Example" || s.cov.Skipped[0].Reason != "malformed" {
+		t.Errorf("skips %+v", s.cov.Skipped)
+	}
+	finding.AssignIDs(s.findings)
+	if s.findings[0].ID == s.findings[1].ID {
+		t.Errorf("distinct certificates share an id")
+	}
+}
+
+func TestScanSkipsStoresWhenRootsInjected(t *testing.T) {
+	fs, cov := Scan(Options{Home: t.TempDir(), SystemRoots: []string{}})
+	if len(fs) != 0 || cov.FilesRead != 0 {
+		t.Fatalf("injected roots must not read OS stores: %+v %+v", fs, cov)
+	}
+}
