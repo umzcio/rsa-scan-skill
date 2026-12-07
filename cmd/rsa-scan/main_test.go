@@ -180,7 +180,7 @@ func TestRulesSubcommandJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &v); err != nil {
 		t.Fatalf("not JSON: %v\n%s", err, out)
 	}
-	if v.Version != "2026.12.1" || v.Profile != "general" || len(v.Sources) != 4 || len(v.Algorithms) == 0 {
+	if v.Version != "2026.12.1" || v.Profile != "general" || len(v.Sources) != 5 || len(v.Algorithms) == 0 {
 		t.Errorf("got %+v", v)
 	}
 	if len(v.Algorithms[0].Sources) == 0 || v.Algorithms[0].Sources[0].Date == "" {
@@ -402,4 +402,20 @@ func testTLSConfig(t *testing.T) *tls.Config {
 		t.Fatal(err)
 	}
 	return &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+}
+
+func TestScanCmdLiveScopeSameAddrTwoProtos(t *testing.T) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	addr := ln.Addr().String()
+	ln.Close()
+	out := filepath.Join(t.TempDir(), "x.json")
+	_, errs, code := goRun(t, "scan", "--live", "tls://"+addr, "--live", "ssh://"+addr, "-o", out)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	b, _ := os.ReadFile(out)
+	s, err := cbom.Unmarshal(b)
+	if err != nil || len(s.Scope) != 2 || s.Scope[0] != "live:tls://"+addr || s.Scope[1] != "live:ssh://"+addr {
+		t.Fatalf("err=%v scope=%v", err, s.Scope)
+	}
 }

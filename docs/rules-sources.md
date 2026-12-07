@@ -13,6 +13,7 @@ Retrieval status:
 | `nist-ir-8547` | NIST (primary PDF) | Primary text read in full. |
 | `nsa-cnsa2-algorithms` | media.defense.gov | **Not fetched**: HTTP 403 to automated clients. Secondary sources used, marked below. |
 | `nsa-cnsa2-faq` | media.defense.gov | **Not fetched**: HTTP 403. Secondary sources used, marked below. |
+| `ietf-ntruprime-ssh` | IETF datatracker | **Not fetched**. Cited by name only, for the sntrup761x25519-sha512 SSH KEX definition. |
 | `nsa-pp-26-4956` | media.defense.gov, nsa.gov | **Not fetched**: HTTP 403 on both. Verbatim excerpts taken from secondary sources that quote it, marked below. |
 
 Re-check the three NSA documents by hand (a browser fetches them) before the
@@ -249,3 +250,15 @@ Differences from spec:
 1. The spec's summary matches the quoted flag list. RSA is not on the list;
    the rules do not attach this source to RSA findings.
 2. The advisory adds no new year, so no `FailsBy` value comes from it.
+
+---
+
+## `ietf-ntruprime-ssh`: IETF draft-josefsson-ntruprime-ssh
+
+- **Used by:** the `SNTRUP761X25519` rule (OpenSSH `sntrup761x25519-sha512` and
+  `sntrup761x25519-sha512@openssh.com` key exchange).
+- **Retrieved:** not fetched; only the algorithm's existence and definition
+  are relied on. The general-profile pass reflects that it is a hybrid with
+  X25519; the cnsa2 verdict (fail: not ML-KEM-1024) rests on
+  `nsa-cnsa2-algorithms`, which is also cited. The schema has no per-profile
+  source list, so both are cited on the rule.

@@ -28,6 +28,15 @@
       "note": "Primary PDF refused automated fetch (HTTP 403); per-category dates taken from secondary sources listed in docs/rules-sources.md."
     },
     {
+      "id": "ietf-ntruprime-ssh",
+      "title": "Secure Shell (SSH) Key Exchange Method Using Hybrid Streamlined NTRU Prime sntrup761 and X25519 with SHA-512 (draft-josefsson-ntruprime-ssh)",
+      "publisher": "IETF",
+      "date": "2023",
+      "url": "https://datatracker.ietf.org/doc/draft-josefsson-ntruprime-ssh/",
+      "retrieved": "secondary",
+      "note": "Not fetched while building the rules; cited for the existence and definition of the sntrup761x25519-sha512 KEX. See docs/rules-sources.md."
+    },
+    {
       "id": "nsa-pp-26-4956",
       "title": "Immediate Actions to Push Toward Post-Quantum (PP-26-4956)",
       "publisher": "NSA",
@@ -166,7 +175,7 @@
       "replacement": {
         "cnsa2": {"default": "ML-KEM-1024, or hybrid SecP384r1MLKEM1024 in TLS 1.3"}
       },
-      "sources": ["nist-ir-8547", "nsa-cnsa2-algorithms"]
+      "sources": ["ietf-ntruprime-ssh", "nsa-cnsa2-algorithms"]
     },
     {
       "name": "SecP384r1MLKEM1024",

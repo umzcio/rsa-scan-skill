@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"slices"
 
 	"rsascan/internal/finding"
 )
@@ -42,7 +43,7 @@ func Scan(ctx context.Context, targets []Target, o ProbeOptions) ([]finding.Find
 				failed = true
 			}
 		}
-		if len(fs) > 0 || !failed {
+		if (len(fs) > 0 || !failed) && !slices.Contains(cov.TargetsOK, t.Addr()) {
 			cov.TargetsOK = append(cov.TargetsOK, t.Addr())
 		}
 		all = append(all, fs...)

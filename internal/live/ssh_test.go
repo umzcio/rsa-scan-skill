@@ -1,6 +1,7 @@
 package live
 
 import (
+	"bufio"
 	"context"
 	"encoding/binary"
 	"net"
@@ -81,7 +82,10 @@ func TestProbeSSHPQ(t *testing.T) {
 		t.Fatalf("findings = %+v", fs)
 	}
 	kex := byDetector(fs, "live.ssh.kex")
-	if len(kex) != 1 || kex[0].Algorithm != "X25519MLKEM768" || kex[0].Use != "key-exchange" || kex[0].Attrs["pq"] != "" {
+	if len(kex) != 1 {
+		t.Fatalf("kex = %+v", kex)
+	}
+	if kex[0].Algorithm != "X25519MLKEM768" || kex[0].Use != "key-exchange" || kex[0].Attrs["pq"] != "" {
 		t.Errorf("kex = %+v", kex)
 	}
 	if kex[0].Surface != "live" || kex[0].Path != tg.Addr() || kex[0].Control != "you" {
@@ -91,7 +95,10 @@ func TestProbeSSHPQ(t *testing.T) {
 		t.Errorf("attrs = %+v", kex[0].Attrs)
 	}
 	hk := byDetector(fs, "live.ssh.hostkey")
-	if len(hk) != 2 || hk[0].Algorithm != "EdDSA" || hk[0].Curve != "Ed25519" || hk[1].Algorithm != "RSA" || hk[1].Use != "signature" {
+	if len(hk) != 2 {
+		t.Fatalf("hostkeys = %+v", hk)
+	}
+	if hk[0].Algorithm != "EdDSA" || hk[0].Curve != "Ed25519" || hk[1].Algorithm != "RSA" || hk[1].Use != "signature" {
 		t.Errorf("hostkeys = %+v", hk)
 	}
 	if hk[1].Attrs["offered"] != "ssh-ed25519,rsa-sha2-512" {
@@ -100,13 +107,17 @@ func TestProbeSSHPQ(t *testing.T) {
 }
 
 func TestProbeSSHSNTRUPAndRSADedupe(t *testing.T) {
-	tg := sshServer(t, "sntrup761x25519-sha512@openssh.com", "ssh-rsa,rsa-sha2-256,rsa-sha2-512,ssh-rsa-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,sk-foo@x")
+	tg := sshServer(t, "sntrup761x25519-sha512@openssh.com", "ssh-rsa,rsa-sha2-256,rsa-sha2-512,ssh-dss,ssh-rsa-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,sk-foo@x")
 	fs, _ := ProbeSSH(context.Background(), tg, opts(""))
-	if k := byDetector(fs, "live.ssh.kex"); len(k) != 1 || k[0].Algorithm != "SNTRUP761X25519" {
-		t.Errorf("kex = %+v", k)
+	k := byDetector(fs, "live.ssh.kex")
+	if len(k) != 1 || k[0].Algorithm != "SNTRUP761X25519" {
+		t.Fatalf("kex = %+v", k)
 	}
 	hk := byDetector(fs, "live.ssh.hostkey")
-	if len(hk) != 2 || hk[0].Algorithm != "RSA" || hk[1].Algorithm != "ECDSA" || hk[1].Curve != "P-384" {
+	if len(hk) != 3 {
+		t.Fatalf("hostkeys = %+v", hk)
+	}
+	if hk[0].Algorithm != "RSA" || hk[1].Algorithm != "DSA" || hk[2].Algorithm != "ECDSA" || hk[2].Curve != "P-384" {
 		t.Errorf("hostkeys = %+v", hk)
 	}
 }
@@ -219,4 +230,109 @@ func TestLiveScanFailedTargetNotOK(t *testing.T) {
 	if len(fs) != 0 || len(cov.TargetsOK) != 0 || len(cov.Skipped) != 1 || cov.Skipped[0].Reason != finding.SkipReason("refused") {
 		t.Fatalf("fs=%+v cov=%+v", fs, cov)
 	}
+}
+
+func TestProbeSSHIdentString(t *testing.T) {
+	gotCh := make(chan string, 1)
+	tg := rawServer(t, func(c net.Conn) {
+		c.Write([]byte("SSH-2.0-x\r\n"))
+		buf := make([]byte, 128)
+		n, _ := c.Read(buf)
+		gotCh <- string(buf[:n])
+	})
+	ProbeSSH(context.Background(), tg, ProbeOptions{Timeout: time.Second, ClientVersion: "1.2-rc 1"})
+	got := <-gotCh
+	if got != "SSH-2.0-rsa_scan_1.2rc1\r\n" {
+		t.Errorf("ident = %q", got)
+	}
+}
+
+func TestProbeSSHUnrecognisedAlgorithms(t *testing.T) {
+	tg := sshServer(t, "weird-kex,ext-info-s", "sk-ssh-ed25519@openssh.com")
+	fs, skips := ProbeSSH(context.Background(), tg, opts(""))
+	if len(fs) != 0 || len(skips) != 2 {
+		t.Fatalf("fs=%+v skips=%+v", fs, skips)
+	}
+	for _, s := range skips {
+		if s.Reason != "not-detectable-v1" || s.Path != tg.Addr() {
+			t.Errorf("skip = %+v", s)
+		}
+	}
+	if !strings.Contains(skips[0].Detail, "weird-kex") || !strings.Contains(skips[1].Detail, "sk-ssh-ed25519") {
+		t.Errorf("details = %q / %q", skips[0].Detail, skips[1].Detail)
+	}
+}
+
+func TestProbeSSHAttrsSanitised(t *testing.T) {
+	long := strings.Repeat("x", 600) + "," + strings.Repeat("y", 600)
+	tg := rawServer(t, func(c net.Conn) {
+		c.Write([]byte("SSH-2.0-a\x1b[31mb\r\n"))
+		c.Write(kexInitPacket("curve25519-sha256,"+long, "ssh-ed25519"))
+	})
+	fs, _ := ProbeSSH(context.Background(), tg, opts(""))
+	k := byDetector(fs, "live.ssh.kex")
+	if len(k) != 1 {
+		t.Fatalf("fs = %+v", fs)
+	}
+	if strings.ContainsAny(k[0].Attrs["banner"], "\x1b") || !strings.HasPrefix(k[0].Attrs["banner"], "SSH-2.0-a[31mb") {
+		t.Errorf("banner = %q", k[0].Attrs["banner"])
+	}
+	if o := k[0].Attrs["offered"]; len(o) > 1024+len("…") || !strings.HasSuffix(o, "…") {
+		t.Errorf("offered len %d", len(o))
+	}
+}
+
+func TestReadKexInitMalformed(t *testing.T) {
+	be := func(n uint32) []byte { return binary.BigEndian.AppendUint32(nil, n) }
+	good := kexInitPacket("a", "b")
+	cases := map[string][]byte{
+		"padding over length": append(be(18), append([]byte{200, 20}, make([]byte, 16)...)...),
+		"length under 18":     append(be(5), 1, 2, 3, 4, 5),
+		"eof mid-packet":      good[:len(good)-3],
+		"eof in header":       {0, 0},
+		"name-list overruns":  nil,
+		"truncated name-list": nil,
+	}
+	over := []byte{4, 20}
+	over = append(over, make([]byte, 16)...)
+	over = append(over, be(999)...)
+	cases["name-list overruns"] = append(be(uint32(len(over)+4)), append(over, 0, 0, 0, 0)...)
+	trunc := []byte{4, 20}
+	trunc = append(trunc, make([]byte, 16)...)
+	trunc = append(trunc, 0, 0)
+	cases["truncated name-list"] = append(be(uint32(len(trunc)+4)), append(trunc, 0, 0, 0, 0)...)
+	for name, b := range cases {
+		if _, _, err := readKexInit(strings.NewReader(string(b))); err == nil {
+			t.Errorf("%s: want error", name)
+		}
+	}
+	if k, h, err := readKexInit(strings.NewReader(string(good))); err != nil || len(k) != 1 || len(h) != 1 {
+		t.Errorf("good packet: %v %v %v", k, h, err)
+	}
+}
+
+func TestReadBanner(t *testing.T) {
+	read := func(s string) (string, error) { return readBanner(bufio.NewReader(strings.NewReader(s))) }
+	if _, err := read("SSH-1.5-old\r\n"); err == nil {
+		t.Error("SSH-1.5 banner accepted")
+	}
+	if b, err := read("SSH-1.99-ok\n"); err != nil || b != "SSH-1.99-ok" {
+		t.Errorf("1.99: %q %v", b, err)
+	}
+	pre := func(n int) string { return strings.Repeat("hi\r\n", n) + "SSH-2.0-x\r\n" }
+	if _, err := read(pre(20)); err != nil {
+		t.Errorf("20 pre-banner lines: %v", err)
+	}
+	if _, err := read(pre(21)); err == nil {
+		t.Error("21 pre-banner lines accepted")
+	}
+}
+
+func FuzzReadKexInit(f *testing.F) {
+	f.Add(kexInitPacket("curve25519-sha256", "ssh-ed25519"))
+	f.Add([]byte{0x7f, 0xff, 0xff, 0xff})
+	f.Add([]byte{0, 0, 0, 18, 255, 20})
+	f.Fuzz(func(t *testing.T, b []byte) {
+		readKexInit(strings.NewReader(string(b)))
+	})
 }

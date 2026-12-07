@@ -6,15 +6,14 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
-	"net"
 	"strings"
 
 	"rsascan/internal/finding"
 )
 
-// ClientVersion is the version string sent in our SSH identification line.
-// The CLI sets it to the build version.
-var ClientVersion = "dev"
+// defaultClientVersion is sent in our SSH identification line when
+// ProbeOptions.ClientVersion is empty.
+const defaultClientVersion = "dev"
 
 const (
 	sshMaxLine       = 255   // RFC 4253 section 4.2: identification line limit
@@ -40,17 +39,8 @@ func ProbeSSH(ctx context.Context, t Target, o ProbeOptions) ([]finding.Finding,
 	ctx, cancel := context.WithTimeout(ctx, o.Timeout)
 	defer cancel()
 
-	dial := o.Dial
-	if dial == nil {
-		var d net.Dialer
-		dial = d.DialContext
-	}
-	conn, err := dial(ctx, "tcp", path)
+	conn, reason, err := dialTarget(ctx, o, path)
 	if err != nil {
-		reason := networkFailure(err)
-		if reason == "" {
-			reason = "unreachable"
-		}
 		return skip(reason, err.Error())
 	}
 	defer conn.Close()
@@ -79,14 +69,14 @@ func ProbeSSH(ctx context.Context, t Target, o ProbeOptions) ([]finding.Finding,
 	if err != nil {
 		return fail(err)
 	}
-	if _, err := io.WriteString(conn, "SSH-2.0-rsa-scan_"+sanitizeVersion(ClientVersion)+"\r\n"); err != nil {
+	if _, err := io.WriteString(conn, "SSH-2.0-rsa_scan_"+sanitizeVersion(o.ClientVersion)+"\r\n"); err != nil {
 		return fail(err)
 	}
 	kex, hostKeys, err := readKexInit(br)
 	if err != nil {
 		return fail(err)
 	}
-	return sshFindings(path, banner, kex, hostKeys), nil
+	return sshFindings(path, banner, kex, hostKeys)
 }
 
 type malformedError string
@@ -94,7 +84,7 @@ type malformedError string
 func (e malformedError) Error() string { return "malformed SSH: " + string(e) }
 
 // sanitizeVersion keeps the version legal inside an SSH identification string
-// (printable ASCII, no spaces or dashes).
+// (RFC 4253 section 4.2: printable ASCII, no spaces or dashes).
 func sanitizeVersion(v string) string {
 	var b strings.Builder
 	for _, r := range v {
@@ -103,7 +93,7 @@ func sanitizeVersion(v string) string {
 		}
 	}
 	if b.Len() == 0 {
-		return "dev"
+		return defaultClientVersion
 	}
 	return b.String()
 }
@@ -184,13 +174,39 @@ func readKexInit(r io.Reader) (kex, hostKeys []string, err error) {
 	return kex, hostKeys, nil
 }
 
-func sshFindings(path, banner string, kex, hostKeys []string) []finding.Finding {
+// printable keeps printable ASCII only: server-controlled text must not carry
+// control characters (terminal escapes) into reports.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || r > '~' {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+const maxOfferedBytes = 1024
+
+func capOffered(s string) string {
+	if len(s) > maxOfferedBytes {
+		return s[:maxOfferedBytes] + "…"
+	}
+	return s
+}
+
+// unrecognised names the entries of list for a not-detectable-v1 skip.
+func unrecognised(what string, list []string) string {
+	return capOffered(what + " not recognised: " + printable(strings.Join(list, ",")))
+}
+
+func sshFindings(path, banner string, kex, hostKeys []string) ([]finding.Finding, []finding.Skip) {
 	var out []finding.Finding
+	var skips []finding.Skip
 	common := func(f finding.Finding, offered []string) finding.Finding {
 		f.Surface, f.Path, f.Control = "live", path, "you"
 		f.Attrs = map[string]string{
-			"banner":  finding.Redact(banner),
-			"offered": strings.Join(offered, ","),
+			"banner":  finding.Redact(printable(banner)),
+			"offered": capOffered(printable(strings.Join(offered, ","))),
 		}
 		return f
 	}
@@ -212,7 +228,7 @@ func sshFindings(path, banner string, kex, hostKeys []string) []finding.Finding 
 		seen[alg] = true
 		out = append(out, common(finding.Finding{
 			Algorithm: alg, Use: "key-exchange", Detector: "live.ssh.kex",
-			Evidence: finding.Redact("kex: " + k),
+			Evidence: finding.Redact("kex: " + printable(k)),
 		}, kex))
 	}
 	if len(seen) == 0 {
@@ -220,7 +236,7 @@ func sshFindings(path, banner string, kex, hostKeys []string) []finding.Finding 
 			if alg, curve, size, ok := sshClassicalKex(k); ok {
 				f := common(finding.Finding{
 					Algorithm: alg, Curve: curve, KeySize: size, Use: "key-exchange", Detector: "live.ssh.kex",
-					Evidence: finding.Redact("kex: " + k),
+					Evidence: finding.Redact("kex: " + printable(k)),
 				}, kex)
 				f.Attrs["pq"] = "none"
 				out = append(out, f)
@@ -228,6 +244,11 @@ func sshFindings(path, banner string, kex, hostKeys []string) []finding.Finding 
 			}
 		}
 	}
+
+	if len(out) == 0 {
+		skips = append(skips, finding.Skip{Path: path, Reason: "not-detectable-v1", Detail: unrecognised("key exchange", kex)})
+	}
+	nKex := len(out)
 
 	// Host keys: one finding per algorithm family and curve.
 	done := map[string]bool{}
@@ -239,10 +260,13 @@ func sshFindings(path, banner string, kex, hostKeys []string) []finding.Finding 
 		done[alg+"/"+curve] = true
 		out = append(out, common(finding.Finding{
 			Algorithm: alg, Curve: curve, Use: "signature", Detector: "live.ssh.hostkey",
-			Evidence: finding.Redact("host key: " + h),
+			Evidence: finding.Redact("host key: " + printable(h)),
 		}, hostKeys))
 	}
-	return out
+	if len(out) == nKex {
+		skips = append(skips, finding.Skip{Path: path, Reason: "not-detectable-v1", Detail: unrecognised("host key algorithms", hostKeys)})
+	}
+	return out, skips
 }
 
 func sshClassicalKex(k string) (alg, curve string, size int, ok bool) {
@@ -270,6 +294,8 @@ func sshHostKey(h string) (alg, curve string) {
 	switch {
 	case h == "ssh-rsa", strings.HasPrefix(h, "rsa-sha2-"):
 		return "RSA", ""
+	case h == "ssh-dss":
+		return "DSA", ""
 	case h == "ssh-ed25519":
 		return "EdDSA", "Ed25519"
 	case strings.HasPrefix(h, "ecdsa-sha2-nistp"):

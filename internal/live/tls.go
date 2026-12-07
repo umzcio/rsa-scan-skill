@@ -30,6 +30,8 @@ const notDetectableDetail = "finite-field DHE, SSLv3 and cipher-suite enumeratio
 type ProbeOptions struct {
 	Timeout time.Duration // per handshake; DefaultTimeout if zero
 	Profile rules.Profile // cnsa2 adds a SecP384r1MLKEM1024 probe
+	// ClientVersion is sent in the SSH identification string; "dev" if empty.
+	ClientVersion string
 	// Dial replaces the network dialer (tests). Nil uses net.Dialer.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
@@ -218,17 +220,8 @@ func (p *tlsProber) handshake(cfg *tls.Config, probe string) (tls.ConnectionStat
 	ctx, cancel := context.WithTimeout(p.ctx, p.o.Timeout)
 	defer cancel()
 
-	dial := p.o.Dial
-	if dial == nil {
-		var d net.Dialer
-		dial = d.DialContext
-	}
-	conn, err := dial(ctx, "tcp", p.path)
+	conn, reason, err := dialTarget(ctx, p.o, p.path)
 	if err != nil {
-		reason := networkFailure(err)
-		if reason == "" {
-			reason = "unreachable" // any other dial failure: we never reached it
-		}
 		p.fail(probe, reason, err)
 		return tls.ConnectionState{}, false
 	}
@@ -270,6 +263,26 @@ func (p *tlsProber) fail(probe string, reason finding.SkipReason, err error) {
 func (p *tlsProber) stop(reason finding.SkipReason, err error) {
 	p.stopped = true
 	p.skips = append(p.skips, finding.Skip{Path: p.path, Reason: reason, Detail: err.Error()})
+}
+
+// dialTarget connects to addr with o.Dial (or a net.Dialer). On error the
+// reason classifies the failure; any dial failure that is not a recognised
+// network failure counts as "unreachable".
+func dialTarget(ctx context.Context, o ProbeOptions, addr string) (net.Conn, finding.SkipReason, error) {
+	dial := o.Dial
+	if dial == nil {
+		var d net.Dialer
+		dial = d.DialContext
+	}
+	conn, err := dial(ctx, "tcp", addr)
+	if err != nil {
+		reason := networkFailure(err)
+		if reason == "" {
+			reason = "unreachable"
+		}
+		return nil, reason, err
+	}
+	return conn, "", nil
 }
 
 // networkFailure classifies errors that mean the target cannot be probed at

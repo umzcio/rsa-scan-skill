@@ -127,11 +127,10 @@ func runScan(args []string, stderr io.Writer) int {
 		addrs := make([]string, len(targets))
 		for i, t := range targets {
 			addrs[i] = t.Addr()
-			scan.Scope = append(scan.Scope, "live:"+t.Addr())
+			scan.Scope = append(scan.Scope, "live:"+scopeName(t, targets))
 		}
 		fmt.Fprintf(stderr, "live targets: %s\n", strings.Join(addrs, ", "))
-		live.ClientVersion = Version
-		fds, cov := live.Scan(context.Background(), targets, live.ProbeOptions{Profile: p})
+		fds, cov := live.Scan(context.Background(), targets, live.ProbeOptions{Profile: p, ClientVersion: Version})
 		scan.Findings = append(scan.Findings, fds...)
 		scan.Coverage.Skipped = append(scan.Coverage.Skipped, cov.Skipped...)
 		scan.Coverage.TargetsOK = append(scan.Coverage.TargetsOK, cov.TargetsOK...)
@@ -169,4 +168,15 @@ func readTargetsFile(path string) ([]live.Target, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return ts, nil
+}
+
+// scopeName is "host:port", or "proto://host:port" when another target shares
+// the address with a different protocol.
+func scopeName(t live.Target, all []live.Target) string {
+	for _, o := range all {
+		if o.Addr() == t.Addr() && o.Proto != t.Proto {
+			return string(t.Proto) + "://" + t.Addr()
+		}
+	}
+	return t.Addr()
 }
