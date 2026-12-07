@@ -15,6 +15,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"rsascan/internal/finding"
+	"rsascan/internal/rules"
 )
 
 func write(t *testing.T, path string, data []byte, mode os.FileMode) {
@@ -105,6 +106,10 @@ func TestLocalSSHKeys(t *testing.T) {
 	}
 	if k := find(fs, "local.ssh.known-hosts"); len(k) != 1 || k[0].Control != "you" {
 		t.Errorf("known_hosts: %+v", k)
+	} else if r, err := rules.Load(); err != nil {
+		t.Fatal(err)
+	} else if c := r.Classify(k[0], rules.General); c.Severity != rules.Low {
+		t.Errorf("known_hosts severity = %q, want low", c.Severity)
 	}
 }
 

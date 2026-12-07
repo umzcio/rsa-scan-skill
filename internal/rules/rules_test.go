@@ -53,6 +53,11 @@ func TestClassify(t *testing.T) {
 			p:    General, sev: Medium, qv: true, failsBy: []int{2030, 2035},
 		},
 		{
+			name: "known_hosts entry is low",
+			f:    finding.Finding{Algorithm: "RSA", KeySize: 3072, Use: "key-material", Control: "you", Detector: "local.ssh.known-hosts"},
+			p:    General, sev: Low, qv: true, failsBy: []int{2030, 2035},
+		},
+		{
 			name: "RSA-1024 is weak today",
 			f:    finding.Finding{Algorithm: "RSA", KeySize: 1024, Use: "certificate", Control: "you", Detector: "live.tls.cert"},
 			p:    General, sev: High, qv: true, weak: true, failsBy: []int{2030, 2035},

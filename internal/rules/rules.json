@@ -350,6 +350,7 @@
   "severity": [
     {"severity": "info", "description": "Operating-system trust-store roots: inventory only; the OS vendor ships replacements.", "detectorPrefix": "local.truststore"},
     {"severity": "info", "description": "Algorithms that pass under the active profile and are not quantum vulnerable.", "passes": true, "quantumVulnerable": false},
+    {"severity": "low", "description": "known_hosts entries are other parties' host keys: inventory only.", "detectorPrefix": "local.ssh.known-hosts"},
     {"severity": "low", "description": "Vendor- or CA-controlled items are capped at low.", "controlNot": "you"},
     {"severity": "low", "description": "Dependencies and configuration mentions.", "use": ["dependency", "config"]},
     {"severity": "low", "description": "Dependencies found by the dependency detectors.", "detectorPrefix": "code.dep."},
