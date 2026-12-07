@@ -88,6 +88,16 @@ func TestClassify(t *testing.T) {
 			p:    CNSA2, sev: Medium, failsBy: []int{2033}, category: "web",
 		},
 		{
+			name: "SecP256r1MLKEM768 general passes",
+			f:    finding.Finding{Algorithm: "SecP256r1MLKEM768", Use: "key-exchange", Control: "you", Detector: "live.tls.pq"},
+			p:    General, sev: Info, passes: true,
+		},
+		{
+			name: "SecP256r1MLKEM768 cnsa2 does not pass",
+			f:    finding.Finding{Algorithm: "SecP256r1MLKEM768", Use: "key-exchange", Control: "you", Detector: "live.tls.pq"},
+			p:    CNSA2, sev: Medium, failsBy: []int{2033}, category: "web",
+		},
+		{
 			name: "SecP384r1MLKEM1024 cnsa2 passes",
 			f:    finding.Finding{Algorithm: "SecP384r1MLKEM1024", Use: "key-exchange", Control: "you", Detector: "live.tls.pq"},
 			p:    CNSA2, sev: Info, passes: true, category: "web",
