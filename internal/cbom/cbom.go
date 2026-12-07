@@ -59,6 +59,13 @@ type cryptoProps struct {
 	AssetType             string          `json:"assetType"`
 	AlgorithmProperties   *algorithmProps `json:"algorithmProperties,omitempty"`
 	CertificateProperties *certProps      `json:"certificateProperties,omitempty"`
+	ProtocolProperties    *protocolProps  `json:"protocolProperties,omitempty"`
+}
+
+// protocolProps describes a protocol asset (CycloneDX 1.6 protocolProperties).
+type protocolProps struct {
+	Type    string `json:"type"`
+	Version string `json:"version,omitempty"`
 }
 
 type algorithmProps struct {
@@ -101,7 +108,7 @@ func primitive(f finding.Finding) string {
 		return "pke"
 	case "ECDH", "X25519", "DH":
 		return "key-agree"
-	case "ML-KEM", "X25519MLKEM768", "SecP384r1MLKEM1024", "SecP256r1MLKEM768":
+	case "ML-KEM", "X25519MLKEM768", "SecP384r1MLKEM1024", "SecP256r1MLKEM768", "SNTRUP761X25519":
 		return "kem"
 	case "ECDSA", "EdDSA", "DSA", "ML-DSA", "SLH-DSA", "LMS", "XMSS":
 		return "signature"
@@ -146,7 +153,14 @@ func componentName(f finding.Finding) string {
 
 func toComponent(f finding.Finding) component {
 	cp := &cryptoProps{AssetType: assetType(f.Use)}
-	if f.Algorithm != "" {
+	if f.Use == "protocol" {
+		// Protocol versions ("TLS1.0") are protocols, not algorithms.
+		pp := &protocolProps{Type: "unknown"}
+		if v, ok := strings.CutPrefix(f.Algorithm, "TLS"); ok {
+			pp.Type, pp.Version = "tls", v
+		}
+		cp.ProtocolProperties = pp
+	} else if f.Algorithm != "" {
 		ap := &algorithmProps{Primitive: primitive(f), Curve: f.Curve}
 		if f.KeySize != 0 {
 			ap.ParameterSetIdentifier = strconv.Itoa(f.KeySize)

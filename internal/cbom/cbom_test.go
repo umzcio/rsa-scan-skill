@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +25,8 @@ func sampleScan() finding.Scan {
 			f.Algorithm, f.KeySize, f.Curve = "ECDH", 0, "P-256"
 		case "dependency":
 			f.Algorithm, f.KeySize, f.Line = "", 0, 0
+		case "protocol":
+			f.Algorithm, f.KeySize = "TLS1.0", 0
 		case "certificate":
 			f.Attrs["subject"], f.Attrs["issuer"], f.Attrs["notAfter"] = "CN=a", "CN=b", "2030-01-01T00:00:00Z"
 		}
@@ -95,7 +98,7 @@ func TestPrimitive(t *testing.T) {
 	cases := map[string]string{
 		"RSA": "pke", "ECDSA": "signature", "ECDH": "key-agree", "EdDSA": "signature", "X25519": "key-agree",
 		"DH": "key-agree", "DSA": "signature", "ML-KEM": "kem", "ML-DSA": "signature", "SLH-DSA": "signature",
-		"X25519MLKEM768": "kem", "SecP384r1MLKEM1024": "kem", "SecP256r1MLKEM768": "kem",
+		"X25519MLKEM768": "kem", "SecP384r1MLKEM1024": "kem", "SecP256r1MLKEM768": "kem", "SNTRUP761X25519": "kem",
 		"LMS": "signature", "XMSS": "signature", "MD5": "hash", "SHA-1": "hash", "3DES": "block-cipher",
 		"RC4": "stream-cipher", "AES": "block-cipher", "TLS1.0": "", "TLS1.1": "", "": "",
 	}
@@ -145,8 +148,15 @@ func TestComponentShape(t *testing.T) {
 			t.Errorf("%s assetType = %v", f.Use, cp["assetType"])
 		}
 		ap, hasAP := cp["algorithmProperties"].(map[string]any)
-		if hasAP != (f.Algorithm != "") {
+		if hasAP != (f.Algorithm != "" && f.Use != "protocol") {
 			t.Errorf("%s algorithmProperties presence = %v", f.Use, hasAP)
+		}
+		pp, hasPP := cp["protocolProperties"].(map[string]any)
+		if hasPP != (f.Use == "protocol") {
+			t.Errorf("%s protocolProperties presence = %v", f.Use, hasPP)
+		}
+		if f.Use == "protocol" && (pp["type"] != "tls" || pp["version"] != strings.TrimPrefix(f.Algorithm, "TLS")) {
+			t.Errorf("%s protocolProperties = %v", f.Algorithm, pp)
 		}
 		if f.Use == "signature" && ap["primitive"] != "signature" {
 			t.Errorf("RSA signature primitive = %v", ap["primitive"])
