@@ -104,8 +104,10 @@ whole picture (one machine per report):
   --profile general -o /abs/rsa-scan-output/2026-12-06/inventory.cbom.json
 ```
 
-- Save the exact command line to `<output dir>/scan-command.txt`; the
-  elevated rerun and later rescans reuse it.
+- Save the exact command line to `<output dir>/scan-command.txt` with mode
+  0600 (`umask 077` before writing it, or `chmod 600` right after), like the
+  CBOM and report the scanner writes; the elevated rerun and later rescans
+  reuse it.
 - The scan prints one summary line to stderr: findings, files read, skipped,
   output path. Live scans also echo the targets contacted.
 - Render a first report right away (no review yet) and read its data with
@@ -183,7 +185,20 @@ default `report.html` beside the CBOM). Open it — `open` on macOS, `xdg-open`
 on Linux, `start "" <file>` on Windows — then summarize in chat: scope and
 totals, the **top 5** items, and the **coverage gaps** (what was skipped and
 why). `references/reading-the-report.md` has the format and the meaning of
-every skip reason. Never present a low count without its coverage.
+every skip reason. Never present a low count without its coverage. End the
+summary with one line on sharing: the outputs hold no keys but do describe
+the machine (see "What the outputs contain" below), so the admin should
+review them before sending them anywhere.
+
+### What the outputs contain — review before sharing
+
+The CBOM, `report.html`, `review.json` and `scan-command.txt` never contain
+key material, but they do contain absolute paths (with the home directory and
+user name), the host name and OS, the live targets probed, certificate
+subjects, issuers, SANs and fingerprints, code-signing identity labels,
+dependency versions and short redacted evidence snippets. The scanner writes
+its files with mode 0600. Don't paste them into tickets, chats or commits on
+the admin's behalf; tell the admin what they contain and let them decide.
 
 Deadlines and why each algorithm fails: `references/algorithms-and-deadlines.md`.
 

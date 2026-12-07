@@ -169,13 +169,27 @@ func errOutputExists(path string) error {
 	return fmt.Errorf("output exists: %s (use --force to overwrite)", path)
 }
 
+// outputMode is the mode of every file rsa-scan writes: inventories and
+// reports list key locations, fingerprints, hosts and paths, so only the
+// owner may read them until they have been reviewed for sharing.
+const outputMode = 0o600
+
+// writePrivate writes b to path with outputMode, also narrowing the mode of a
+// file it replaces.
+func writePrivate(path string, b []byte) error {
+	if err := os.WriteFile(path, b, outputMode); err != nil {
+		return err
+	}
+	return os.Chmod(path, outputMode)
+}
+
 // writeOutput writes b to path. Without force it never replaces an existing
 // file, even one created while the scan ran.
 func writeOutput(path string, b []byte, force bool) error {
 	if force {
-		return os.WriteFile(path, b, 0o644)
+		return writePrivate(path, b)
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, outputMode)
 	if errors.Is(err, os.ErrExist) {
 		return errOutputExists(path)
 	}

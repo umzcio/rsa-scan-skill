@@ -298,6 +298,17 @@ architecture; there is no merging of inventories across hosts in v1.
 - **`review.json`:** the review sidecar; see
   [docs/review-format.md](docs/review-format.md).
 
+### What the outputs contain — review before sharing
+
+The CBOM, the report and the skill's `scan-command.txt` never hold key
+material, but they do describe your systems: absolute paths (including your
+home directory and user name), the host name, OS and architecture, the
+hosts and ports you probed, certificate subjects, issuers, SANs and
+fingerprints, code-signing identity labels, dependency versions, and up to
+200 characters of redacted source or config text per finding. `rsa-scan`
+writes them readable by your user only (mode 0600). Read them before you
+attach them to a ticket, commit them or send them outside your team.
+
 ## Limitations
 
 - The v1 TLS probe uses Go's `crypto/tls` client, so it cannot test

@@ -104,7 +104,7 @@ func runReport(args []string, stderr io.Writer) int {
 		path = filepath.Join(filepath.Dir(in), "report.html")
 	}
 	if err = os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
-		err = os.WriteFile(path, buf.Bytes(), 0o644)
+		err = writePrivate(path, buf.Bytes())
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "rsa-scan report: %v\n", err)
