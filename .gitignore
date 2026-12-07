@@ -1,0 +1,7 @@
+/skill/rsa-scan/bin/
+/dist/
+/rsa-scan-output/
+*.cbom.json
+!**/testdata/**
+.superpowers/
+.release.local
