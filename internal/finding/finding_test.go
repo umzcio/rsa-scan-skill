@@ -127,3 +127,38 @@ func TestValidSkipReason(t *testing.T) {
 		t.Error("other should be invalid")
 	}
 }
+
+func TestRedactBase64URLAndJWKMembers(t *testing.T) {
+	url := "x " + strings.Repeat("ab-_Q9", 8) + " y"
+	if got := Redact(url); got != "x [REDACTED] y" {
+		t.Errorf("base64url: %q", got)
+	}
+	jwk := `{"kty":"oct","k":"c2hvcnQ","alg":"HS256"}`
+	if got := Redact(jwk); strings.Contains(got, "c2hvcnQ") {
+		t.Errorf("oct k leaked: %q", got)
+	}
+	rsa := `{"kty":"RSA","n":"AQAB","e":"AQAB","d":"ZGRk","p":"cHBw","q":"cXFx","dp":"ZHBk","dq":"ZHFk","qi":"cWlx"}`
+	got := Redact(rsa)
+	for _, s := range []string{"ZGRk", "cHBw", "cXFx", "ZHBk", "ZHFk", "cWlx"} {
+		if strings.Contains(got, s) {
+			t.Errorf("private member %s leaked: %q", s, got)
+		}
+	}
+	if !strings.Contains(got, `"kty":"RSA"`) || !strings.Contains(got, `"n":"AQAB"`) {
+		t.Errorf("public members altered: %q", got)
+	}
+	js := `const jwk = {kty: 'EC', d: 'c2VjcmV0', crv: 'P-256'}`
+	if got := Redact(js); strings.Contains(got, "c2VjcmV0") {
+		t.Errorf("js d leaked: %q", got)
+	}
+	if got := Redact(`{"id": "abc", "kid": "k1"}`); got != `{"id": "abc", "kid": "k1"}` {
+		t.Errorf("id/kid altered: %q", got)
+	}
+}
+
+func TestRedactUncappedKeepsLength(t *testing.T) {
+	s := strings.Repeat("a b ", 200)
+	if got := RedactUncapped(s); got != s {
+		t.Errorf("uncapped changed plain text: %d runes", utf8.RuneCountInString(got))
+	}
+}

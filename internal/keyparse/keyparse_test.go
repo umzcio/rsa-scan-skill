@@ -303,3 +303,46 @@ func TestMLDSA(t *testing.T) {
 		t.Errorf("%+v", ki)
 	}
 }
+
+// TestNoPrivateBytesInErrors feeds damaged private keys and checks that
+// neither the results nor the error text carry any of the key's bytes.
+func TestNoPrivateBytesInErrors(t *testing.T) {
+	rk, _ := rsa.GenerateKey(rand.Reader, 2048)
+	ek, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	_, edk, _ := ed25519.GenerateKey(rand.Reader)
+	rsaDER := x509.MarshalPKCS1PrivateKey(rk)
+	ecDER, _ := x509.MarshalECPrivateKey(ek)
+	edDER, _ := x509.MarshalPKCS8PrivateKey(edk)
+	osshBlk, _ := ssh.MarshalPrivateKey(edk, "")
+	ders := map[string]*pem.Block{
+		"rsa": {Type: "RSA PRIVATE KEY", Bytes: rsaDER}, "ec": {Type: "EC PRIVATE KEY", Bytes: ecDER},
+		"pkcs8": {Type: "PRIVATE KEY", Bytes: edDER}, "openssh": osshBlk,
+		"cert-with-key": {Type: "CERTIFICATE", Bytes: rsaDER},
+		"pub-with-key":  {Type: "PUBLIC KEY", Bytes: ecDER},
+	}
+	for name, blk := range ders {
+		for _, cut := range []int{7, len(blk.Bytes) / 2, len(blk.Bytes) - 3} {
+			bad := &pem.Block{Type: blk.Type, Bytes: append([]byte{}, blk.Bytes[:cut]...)}
+			flip := &pem.Block{Type: blk.Type, Bytes: append([]byte{}, blk.Bytes...)}
+			flip.Bytes[cut] ^= 0xff
+			for _, b := range []*pem.Block{bad, flip} {
+				infos, err := ParseBytes(pem.EncodeToMemory(b))
+				out := fmt.Sprintf("%+v %#v", infos, infos)
+				if err != nil {
+					out += " " + err.Error()
+				}
+				b64 := base64Body(pem.EncodeToMemory(blk))
+				for i := 0; i+16 <= len(blk.Bytes); i++ {
+					if strings.Contains(out, string(blk.Bytes[i:i+16])) {
+						t.Fatalf("%s/%d: 16-byte run of key bytes leaked: %s", name, cut, out)
+					}
+				}
+				for i := 0; i+8 <= len(b64); i++ {
+					if strings.Contains(out, b64[i:i+8]) {
+						t.Fatalf("%s/%d: base64 run leaked: %s", name, cut, out)
+					}
+				}
+			}
+		}
+	}
+}

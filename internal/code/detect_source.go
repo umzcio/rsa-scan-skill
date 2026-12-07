@@ -139,7 +139,7 @@ func build(f File, line, chunk []byte, lineNo int, h hit, pats []int) finding.Fi
 		Use:       p.Use,
 		Control:   finding.Control("you"),
 		Detector:  p.ID,
-		Evidence:  finding.Redact(evidence(line, h)),
+		Evidence:  evidence(line, h),
 	}
 	if p.Attrs != nil {
 		fd.Attrs = make(map[string]string, len(p.Attrs))
@@ -239,13 +239,36 @@ func callContext(chunk []byte, start int, stopAtSemi bool) []byte {
 	return chunk[start:limit]
 }
 
-// evidence returns the trimmed line, or a bounded window around the match when
-// the line is long.
+// evidence returns the redacted, trimmed line, or a bounded window around the
+// match when the line is long. The whole line is redacted before the window
+// is cut, so the window cannot start inside a key block whose armor (and so
+// whose redaction) would fall outside it.
 func evidence(line []byte, h hit) string {
-	if len(line) > 2*maxEvidenceBytes {
-		line = line[max(0, h.start-evidenceBefore):min(len(line), h.start+evidenceAfter)]
+	s := finding.RedactUncapped(string(line))
+	if len(s) > 2*maxEvidenceBytes {
+		at := matchOffset(s, string(line), h)
+		s = s[max(0, at-evidenceBefore):min(len(s), at+evidenceAfter)]
 	}
-	return strings.TrimSpace(string(line))
+	return finding.Redact(strings.TrimSpace(s))
+}
+
+// matchOffset finds the match of h, taken from the original line, in its
+// redacted form: the same occurrence when it survived redaction, otherwise
+// the same relative position.
+func matchOffset(redacted, line string, h hit) int {
+	m := line[h.start:h.end]
+	n := strings.Count(line[:h.start], m)
+	at := 0
+	for k := 0; ; k++ {
+		i := strings.Index(redacted[at:], m)
+		if i < 0 {
+			return h.start * len(redacted) / len(line)
+		}
+		if k == n {
+			return at + i
+		}
+		at += i + len(m)
+	}
 }
 
 const maxEvidenceBytes = 200
