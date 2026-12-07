@@ -389,7 +389,6 @@ and a `SHA256SUMS` file. Publishing is a separate, manual step:
 gh release create vX.Y.Z dist/rsa-scan-vX.Y.Z/*
 ```
 
-
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
