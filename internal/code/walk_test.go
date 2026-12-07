@@ -211,7 +211,11 @@ func TestWalkUnreadable(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "secret.py", []byte("x"))
 	write(t, root, "d/in.py", []byte("x"))
+	write(t, root, "id_unclaimed", []byte("-----BEGIN PRIVATE KEY-----\n"))
 	if err := os.Chmod(filepath.Join(root, "secret.py"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(root, "id_unclaimed"), 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(filepath.Join(root, "d"), 0); err != nil {
@@ -224,6 +228,11 @@ func TestWalkUnreadable(t *testing.T) {
 	}
 	if s, ok := skipFor(cov, "d"); !ok || s.Reason != "unreadable" {
 		t.Errorf("d skip = %+v, %v", s, ok)
+	}
+	// An unclaimed file that cannot be opened may be a key: it is unreadable,
+	// not a file type nobody examines.
+	if s, ok := skipFor(cov, "id_unclaimed"); !ok || s.Reason != "unreadable" {
+		t.Errorf("id_unclaimed skip = %+v, %v", s, ok)
 	}
 }
 

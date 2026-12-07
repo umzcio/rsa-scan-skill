@@ -132,7 +132,17 @@ func Walk(root string, opt Options, visit func(File)) finding.Coverage {
 		kind := classify(filepath.Base(abs))
 		if kind == "" {
 			// R13: an unclaimed text file that starts like PEM is key material.
-			if size > opt.MaxFileSize || !looksLikePEM(abs) {
+			if size > opt.MaxFileSize {
+				skip(rel, "type-not-claimed", "")
+				return
+			}
+			pemLike, err := looksLikePEM(abs)
+			if err != nil {
+				// It could be a key: unreadable, not merely unclaimed.
+				skip(rel, "unreadable", err.Error())
+				return
+			}
+			if !pemLike {
 				skip(rel, "type-not-claimed", "")
 				return
 			}
@@ -235,16 +245,20 @@ func readFile(path string, max int64) ([]byte, error) {
 }
 
 // looksLikePEM reports whether the file is non-binary (no NUL in the first
-// 8 KB) and its first 4 KB contains a PEM armor line.
-func looksLikePEM(path string) bool {
+// 8 KB) and its first 4 KB contains a PEM armor line. An error means the file
+// could not be read.
+func looksLikePEM(path string) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return false
+		return false, err
 	}
 	defer f.Close()
-	head, _ := io.ReadAll(io.LimitReader(f, binarySniffLen))
-	if bytes.IndexByte(head, 0) >= 0 {
-		return false
+	head, err := io.ReadAll(io.LimitReader(f, binarySniffLen))
+	if err != nil {
+		return false, err
 	}
-	return bytes.Contains(head[:min(len(head), pemSniffLen)], []byte("-----BEGIN "))
+	if bytes.IndexByte(head, 0) >= 0 {
+		return false, nil
+	}
+	return bytes.Contains(head[:min(len(head), pemSniffLen)], []byte("-----BEGIN ")), nil
 }
