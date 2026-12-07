@@ -95,6 +95,22 @@ func TestRedact(t *testing.T) {
 	}
 }
 
+func TestRedactSecretForms(t *testing.T) {
+	cases := map[string]string{
+		`"password": "hunter2"`: `"password": "[REDACTED]"`,
+		`access_token=abc123`:   `access_token=[REDACTED]`,
+		`client_secret = "zz"`:  `client_secret = "[REDACTED]"`,
+		`DB_PASSWORD=foo`:       `DB_PASSWORD=[REDACTED]`,
+		`password="hunter2`:     `password="[REDACTED]`,
+		`password: 'hunter2'`:   `password: '[REDACTED]'`,
+	}
+	for in, want := range cases {
+		if got := Redact(in); got != want {
+			t.Errorf("Redact(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestValidSkipReason(t *testing.T) {
 	all := []SkipReason{"excluded-dir", "type-not-claimed", "unreadable", "needs-elevation", "encrypted",
 		"too-large", "binary", "symlink", "malformed", "unreachable", "refused", "timeout",

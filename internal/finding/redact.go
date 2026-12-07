@@ -9,7 +9,7 @@ const maxEvidenceRunes = 200
 
 var (
 	pemRe    = regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)`)
-	secretRe = regexp.MustCompile(`(?i)\b(password|passwd|pwd|secret|api[_-]?key|token)(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;]+)`)
+	secretRe = regexp.MustCompile(`(?i)([A-Za-z0-9_]*(?:password|passwd|pwd|secret|api[_-]?key|token)[A-Za-z0-9_]*)(["']?\s*[:=]\s*)("[^"\n]*"?|'[^'\n]*'?|[^\s"',;]+)`)
 	b64Re    = regexp.MustCompile(`[A-Za-z0-9+/]{40,}={0,2}`)
 )
 
@@ -21,8 +21,12 @@ func Redact(s string) string {
 	s = secretRe.ReplaceAllStringFunc(s, func(m string) string {
 		sm := secretRe.FindStringSubmatch(m)
 		val := sm[3]
-		if q := val[0]; (q == '"' || q == '\'') && len(val) >= 2 {
-			return sm[1] + sm[2] + string(q) + "[REDACTED]" + string(q)
+		if q := val[0]; q == '"' || q == '\'' {
+			closing := ""
+			if len(val) >= 2 && val[len(val)-1] == q {
+				closing = string(q)
+			}
+			return sm[1] + sm[2] + string(q) + "[REDACTED]" + closing
 		}
 		return sm[1] + sm[2] + "[REDACTED]"
 	})
