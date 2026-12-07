@@ -1,0 +1,5 @@
+# Copy to .release.local (gitignored). Optional: pin the signing certificate.
+# Use the certificate's SHA-1 hash from `security find-identity -v -p codesigning`
+# (a hash avoids writing any name into a file). Without it, release.sh looks for
+# the single valid Developer ID Application certificate of team V2P99VF75Q.
+RELEASE_IDENTITY="<sha1 hash of the Developer ID Application certificate>"
