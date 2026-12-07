@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"crypto/rsa"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -36,8 +37,9 @@ type ProbeOptions struct {
 // ProbeTLS performs up to eight TLS handshakes with t and reports accepted
 // legacy versions (TLS 1.0/1.1), whether the hybrid post-quantum key exchange
 // is accepted, the classical key exchange negotiated, and the certificate
-// chain. A DNS failure, refused connection or timeout ends the probe with one
-// skip; a handshake the server rejects is just "not accepted".
+// chain. A DNS failure, refused connection or timeout before any handshake
+// has succeeded ends the probe with one skip; after a success, and for any
+// handshake the server rejects, the configuration is just "not accepted".
 func ProbeTLS(ctx context.Context, t Target, o ProbeOptions) ([]finding.Finding, []finding.Skip) {
 	p := &tlsProber{ctx: ctx, t: t, o: o, path: t.Addr()}
 	if p.o.Timeout <= 0 {
@@ -84,17 +86,40 @@ func legacySuites() []uint16 {
 }
 
 func (p *tlsProber) run() {
-	// 1. Versions. Go's client only offers TLS 1.0/1.1 when MinVersion says
-	// so, and only offers the insecure suites when CipherSuites lists them;
-	// no GODEBUG setting is needed.
-	for _, v := range []uint16{tls.VersionTLS10, tls.VersionTLS11, tls.VersionTLS12, tls.VersionTLS13} {
-		cfg := p.config()
-		cfg.MinVersion, cfg.MaxVersion = v, v
-		if v <= tls.VersionTLS12 {
-			cfg.CipherSuites = legacySuites()
-		}
-		cs, ok := p.handshake(cfg)
-		if ok && v < tls.VersionTLS12 && cs.Version == v {
+	// Modern first: a target that silently drops legacy hellos must not cost
+	// us the TLS 1.2/1.3 results (R23).
+
+	// 1. TLS 1.3 and 1.2. The 1.2 probe offers every suite Go implements, so
+	// a server that only does RSA key transport still completes it.
+	for _, v := range []uint16{tls.VersionTLS13, tls.VersionTLS12} {
+		p.version(v)
+	}
+
+	// 2. Hybrid post-quantum key exchange, offered alone. Go also completes
+	// the handshake after a HelloRetryRequest, so success means the server
+	// accepted this group either way.
+	pqOK := p.hybrid(tls.X25519MLKEM768)
+
+	// 3. Classical key exchange: ECDHE groups, plus every suite so that RSA
+	// key transport is negotiated (and reported) if it is all the server has.
+	cfg := p.config()
+	cfg.CurvePreferences = []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521}
+	cfg.CipherSuites = legacySuites()
+	if cs, ok := p.handshake(cfg); ok {
+		p.classical(cs, pqOK)
+	}
+
+	// 4. CNSA 2.0 hybrid. The constant is always present on the Go version
+	// this module requires (go 1.27), so no not-testable-this-build path.
+	if p.o.Profile == rules.CNSA2 {
+		p.hybrid(tls.SecP384r1MLKEM1024)
+	}
+
+	// 5. Legacy versions, last. Go's client only offers TLS 1.0/1.1 when
+	// MinVersion says so, and only offers the insecure suites when
+	// CipherSuites lists them; no GODEBUG setting is needed.
+	for _, v := range []uint16{tls.VersionTLS10, tls.VersionTLS11} {
+		if cs, ok := p.version(v); ok && cs.Version == v {
 			name := versionName(v)
 			p.add(finding.Finding{
 				Algorithm: name, Use: "protocol", Detector: "live.tls.version",
@@ -103,38 +128,47 @@ func (p *tlsProber) run() {
 			})
 		}
 	}
+}
 
-	// 2. Hybrid post-quantum key exchange, offered alone. Go also completes
-	// the handshake after a HelloRetryRequest, so success means the server
-	// accepted this group either way.
-	pqOK := p.hybrid(tls.X25519MLKEM768)
-
-	// 3. Classical key exchange.
+// version makes one handshake pinned to TLS version v.
+func (p *tlsProber) version(v uint16) (tls.ConnectionState, bool) {
 	cfg := p.config()
-	cfg.CurvePreferences = []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521}
-	if cs, ok := p.handshake(cfg); ok {
-		if alg, curve, size, known := mapCurve(cs.CurveID); known {
-			name := alg
-			if curve != "" && curve != alg {
-				name += " " + curve
-			}
-			f := finding.Finding{
-				Algorithm: alg, Curve: curve, KeySize: size, Use: "key-exchange", Detector: "live.tls.kex",
-				Evidence: fmt.Sprintf("negotiated key exchange %s (%s)", name, versionName(cs.Version)),
-				Attrs:    map[string]string{"version": versionName(cs.Version)},
-			}
-			if !pqOK {
-				f.Attrs["pq"] = "none"
-			}
-			p.add(f)
-		}
+	cfg.MinVersion, cfg.MaxVersion = v, v
+	if v <= tls.VersionTLS12 {
+		cfg.CipherSuites = legacySuites()
 	}
+	return p.handshake(cfg)
+}
 
-	// 4. CNSA 2.0 hybrid. The constant is always present on the Go version
-	// this module requires (go 1.27), so no not-testable-this-build path.
-	if p.o.Profile == rules.CNSA2 {
-		p.hybrid(tls.SecP384r1MLKEM1024)
+// classical records the key exchange the classical probe negotiated: an
+// ECDHE group, or RSA key transport (R22), the worst harvest-now-decrypt-later
+// case because recording the traffic and later breaking one RSA key recovers
+// every session.
+func (p *tlsProber) classical(cs tls.ConnectionState, pqOK bool) {
+	ver := versionName(cs.Version)
+	f := finding.Finding{Use: "key-exchange", Detector: "live.tls.kex", Attrs: map[string]string{"version": ver}}
+	if alg, curve, size, known := mapCurve(cs.CurveID); known {
+		name := alg
+		if curve != "" && curve != alg {
+			name += " " + curve
+		}
+		f.Algorithm, f.Curve, f.KeySize = alg, curve, size
+		f.Evidence = fmt.Sprintf("negotiated key exchange %s (%s)", name, ver)
+	} else if suite := tls.CipherSuiteName(cs.CipherSuite); strings.HasPrefix(suite, "TLS_RSA_WITH_") {
+		f.Algorithm = "RSA"
+		if len(cs.PeerCertificates) > 0 && cs.PeerCertificates[0] != nil {
+			if pub, ok := cs.PeerCertificates[0].PublicKey.(*rsa.PublicKey); ok {
+				f.KeySize = pub.N.BitLen()
+			}
+		}
+		f.Evidence = fmt.Sprintf("negotiated RSA key transport %s (%s)", suite, ver)
+	} else {
+		return
 	}
+	if !pqOK {
+		f.Attrs["pq"] = "none"
+	}
+	p.add(f)
 }
 
 // hybrid offers only the given hybrid group over TLS 1.3 and records a
@@ -174,6 +208,10 @@ func (p *tlsProber) handshake(cfg *tls.Config) (tls.ConnectionState, bool) {
 	if p.stopped || p.attempts >= maxHandshakes {
 		return tls.ConnectionState{}, false
 	}
+	if err := p.ctx.Err(); err != nil { // the caller's deadline: always stop
+		p.stop("timeout", err)
+		return tls.ConnectionState{}, false
+	}
 	p.attempts++
 	ctx, cancel := context.WithTimeout(p.ctx, p.o.Timeout)
 	defer cancel()
@@ -189,17 +227,13 @@ func (p *tlsProber) handshake(cfg *tls.Config) (tls.ConnectionState, bool) {
 		if reason == "" {
 			reason = "unreachable" // any other dial failure: we never reached it
 		}
-		p.stop(reason, err)
+		p.fail(reason, err)
 		return tls.ConnectionState{}, false
 	}
 	tc := tls.Client(conn, cfg)
 	defer tc.Close()
 	if err := tc.HandshakeContext(ctx); err != nil {
-		if reason := networkFailure(err); reason != "" {
-			p.stop(reason, err)
-		} else if p.firstReject == nil {
-			p.firstReject = err
-		}
+		p.fail(networkFailure(err), err)
 		return tls.ConnectionState{}, false
 	}
 	cs := tc.ConnectionState()
@@ -208,6 +242,20 @@ func (p *tlsProber) handshake(cfg *tls.Config) (tls.ConnectionState, bool) {
 		p.chain(cs)
 	}
 	return cs, true
+}
+
+// fail handles a failed handshake. A network failure (reason != "") before
+// any handshake has succeeded means the target cannot be probed: record it
+// and stop. After a success, or for a TLS-level rejection, the server simply
+// did not accept this configuration (R23).
+func (p *tlsProber) fail(reason finding.SkipReason, err error) {
+	if reason != "" && !p.anyOK {
+		p.stop(reason, err)
+		return
+	}
+	if p.firstReject == nil {
+		p.firstReject = err
+	}
 }
 
 func (p *tlsProber) stop(reason finding.SkipReason, err error) {

@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -455,4 +456,121 @@ func TestProbeHostileSubjectStored(t *testing.T) {
 	if certs[0].Evidence != finding.Redact(subj) {
 		t.Errorf("evidence = %q", certs[0].Evidence)
 	}
+}
+
+// rsaCert is a self-signed RSA-2048 server certificate (TLS_RSA_* suites
+// need an RSA key).
+func rsaCert(t *testing.T) tls.Certificate {
+	t.Helper()
+	k, _ := rsa.GenerateKey(rand.Reader, 2048)
+	tpl := &x509.Certificate{
+		SerialNumber: big.NewInt(3),
+		Subject:      pkix.Name{CommonName: "rsa.test"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+		KeyUsage:     x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: k}
+}
+
+func TestProbeTLSRSAKeyTransport(t *testing.T) {
+	tgt := tlsServer(t, &tls.Config{
+		Certificates: []tls.Certificate{rsaCert(t)},
+		MaxVersion:   tls.VersionTLS12,
+		CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_128_GCM_SHA256},
+	})
+	fs, skips := ProbeTLS(context.Background(), tgt, opts(rules.General))
+	checkSkips(t, skips, tgt.Addr())
+	kex := byDetector(fs, "live.tls.kex")
+	if len(kex) != 1 {
+		t.Fatalf("kex = %+v (all: %+v)", kex, fs)
+	}
+	k := kex[0]
+	if k.Algorithm != "RSA" || k.KeySize != 2048 || k.Use != "key-exchange" || k.Control != "you" ||
+		k.Attrs["pq"] != "none" || k.Attrs["version"] != "TLS1.2" || !strings.Contains(k.Evidence, "TLS_RSA_WITH_AES_128_GCM_SHA256") {
+		t.Errorf("RSA kex = %+v", k)
+	}
+	if c := byDetector(fs, "live.tls.cert"); len(c) != 1 || c[0].Algorithm != "RSA" {
+		t.Errorf("cert = %+v", c)
+	}
+}
+
+// TestProbeTLSLegacyStallAfterSuccess: once a modern handshake has
+// succeeded, a stall on a later (legacy) attempt is "not accepted", not a
+// timeout that discards the target.
+func TestProbeTLSLegacyStallAfterSuccess(t *testing.T) {
+	srv := tlsServer(t, &tls.Config{})
+	stall, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var held []net.Conn
+	t.Cleanup(func() {
+		stall.Close()
+		mu.Lock()
+		for _, c := range held {
+			c.Close()
+		}
+		mu.Unlock()
+	})
+	go func() {
+		for {
+			c, err := stall.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			held = append(held, c)
+			mu.Unlock()
+		}
+	}()
+
+	// Under general the order is 1.3, 1.2, PQ, classical, then 1.0 and 1.1:
+	// dials 5 and 6 are the legacy attempts, and they go to the staller.
+	calls := 0
+	o := ProbeOptions{Timeout: 300 * time.Millisecond, Profile: rules.General}
+	o.Dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		calls++
+		addr := srv.Addr()
+		if calls >= 5 {
+			addr = stall.Addr().String()
+		}
+		var d net.Dialer
+		return d.DialContext(ctx, network, addr)
+	}
+	start := time.Now()
+	fs, skips := ProbeTLS(context.Background(), srv, o)
+	if el := time.Since(start); el > 3*time.Second {
+		t.Errorf("took %v", el)
+	}
+	if calls != 6 {
+		t.Errorf("dials = %d, want 6", calls)
+	}
+	checkSkips(t, skips, srv.Addr()) // no timeout skip
+	if len(byAlg(fs, "X25519MLKEM768")) != 1 || len(byDetector(fs, "live.tls.kex")) != 1 ||
+		len(byDetector(fs, "live.tls.cert")) != 2 || len(byDetector(fs, "live.tls.version")) != 0 {
+		t.Errorf("findings = %+v", fs)
+	}
+}
+
+func TestProbeTLSCallerContextDone(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	o := opts(rules.General)
+	o.Dial = func(context.Context, string, string) (net.Conn, error) {
+		t.Error("dialed with a finished context")
+		return nil, errors.New("unreachable")
+	}
+	tgt := Target{Host: "h.example", Port: 443, Proto: "tls"}
+	fs, skips := ProbeTLS(ctx, tgt, o)
+	if len(fs) != 0 {
+		t.Errorf("findings = %+v", fs)
+	}
+	checkSkips(t, skips, tgt.Addr(), "timeout")
 }
