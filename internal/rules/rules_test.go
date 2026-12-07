@@ -414,3 +414,33 @@ func TestLoadRejectsBadRules(t *testing.T) {
 		}
 	}
 }
+
+func TestClassifyWithCategory(t *testing.T) {
+	r := mustLoad(t)
+	f := finding.Finding{Surface: "code", Algorithm: "RSA", KeySize: 3072, Use: "signature", Control: "you", Detector: "code.python.rsa-generate"}
+	base := r.Classify(f, CNSA2)
+	if base.CNSACategory != "other" || !slices.Equal(base.FailsBy, []int{2033}) {
+		t.Fatalf("base = %+v", base)
+	}
+	if got := r.ClassifyWithCategory(f, CNSA2, ""); !reflect.DeepEqual(got, base) {
+		t.Errorf("empty category differs from Classify: %+v", got)
+	}
+	got := r.ClassifyWithCategory(f, CNSA2, "network")
+	if got.CNSACategory != "network" || !slices.Equal(got.FailsBy, []int{2030}) {
+		t.Errorf("network override = %+v", got)
+	}
+	if got := r.ClassifyWithCategory(f, CNSA2, "bogus"); !reflect.DeepEqual(got, base) {
+		t.Errorf("unknown category should be ignored: %+v", got)
+	}
+	g := r.Classify(f, General)
+	if got := r.ClassifyWithCategory(f, General, "network"); !reflect.DeepEqual(got, g) {
+		t.Errorf("general ignores category: %+v", got)
+	}
+}
+
+func TestProcurementNote(t *testing.T) {
+	r := mustLoad(t)
+	if r.ProcurementNote(General) != "" || r.ProcurementNote(CNSA2) == "" {
+		t.Error("procurement note only under cnsa2")
+	}
+}

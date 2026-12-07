@@ -41,15 +41,15 @@ const (
 
 // Classification is the judgement of one finding under one profile.
 type Classification struct {
-	Severity          Severity
-	Passes            bool // algorithm acceptable under profile
-	QuantumVulnerable bool
-	WeakToday         bool   // classically weak (MD5, SHA-1, RC4, 3DES, RSA<2048, TLS<1.2)
-	FailsBy           []int  // general: subset of {2030,2035}; cnsa2: per-category years (e.g. 2030, 2033)
-	CNSACategory      string // cnsa2 only: "web" | "network" | "signing" | "os" | "other"
-	Replacement       string
-	Sources           []string // source IDs from rules.json
-	Note              string   // cnsa2: "CNSA 1.0 interim — allowed until <category year>" for CNSA 1.0 algorithms
+	Severity          Severity `json:"severity"`
+	Passes            bool     `json:"passes"` // algorithm acceptable under profile
+	QuantumVulnerable bool     `json:"quantumVulnerable"`
+	WeakToday         bool     `json:"weakToday"`    // classically weak (MD5, SHA-1, RC4, 3DES, RSA<2048, TLS<1.2)
+	FailsBy           []int    `json:"failsBy"`      // general: subset of {2030,2035}; cnsa2: per-category years (e.g. 2030, 2033)
+	CNSACategory      string   `json:"cnsaCategory"` // cnsa2 only: "web" | "network" | "signing" | "os" | "other"
+	Replacement       string   `json:"replacement"`
+	Sources           []string `json:"sources"` // source IDs from rules.json
+	Note              string   `json:"note"`    // cnsa2: "CNSA 1.0 interim — allowed until <category year>" for CNSA 1.0 algorithms
 }
 
 // Source is one document the rules are drawn from.
@@ -223,6 +223,22 @@ func (r *Rules) Category(id string) *Category {
 
 // Classify judges one finding under profile p ("" means general).
 func (r *Rules) Classify(f finding.Finding, p Profile) Classification {
+	return r.ClassifyWithCategory(f, p, "")
+}
+
+// ProcurementNote returns the CNSA 2.0 acquisition note text for profile p,
+// or "" under any other profile.
+func (r *Rules) ProcurementNote(p Profile) string {
+	if p != CNSA2 {
+		return ""
+	}
+	return r.CNSA2.ProcurementNote.Text
+}
+
+// ClassifyWithCategory is Classify with the cnsa2 category forced to the
+// given ID (a reviewer's override). An empty or unknown category, or a
+// profile other than cnsa2, behaves as Classify.
+func (r *Rules) ClassifyWithCategory(f finding.Finding, p Profile, category string) Classification {
 	if p == "" {
 		p = General
 	}
@@ -263,6 +279,9 @@ func (r *Rules) Classify(f finding.Finding, p Profile) Classification {
 		}
 	case CNSA2:
 		cat := r.category(f.Detector)
+		if o := r.Category(category); o != nil {
+			cat = o
+		}
 		c.CNSACategory = cat.ID
 		if needsWork {
 			c.FailsBy = []int{cat.ExclusiveBy}
