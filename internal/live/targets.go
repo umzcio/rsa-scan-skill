@@ -47,6 +47,9 @@ func ParseTarget(s string) (Target, error) {
 
 	host, portStr := rest, ""
 	if h, p, err := net.SplitHostPort(rest); err == nil {
+		if p == "" {
+			return Target{}, fmt.Errorf("target %q: empty port", in)
+		}
 		host, portStr = h, p
 	} else if strings.HasPrefix(rest, "[") && strings.HasSuffix(rest, "]") {
 		host = rest[1 : len(rest)-1] // "[v6]" without a port

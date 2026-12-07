@@ -105,7 +105,8 @@ func (p *tlsProber) run() {
 	cfg := p.config()
 	cfg.CurvePreferences = []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521}
 	cfg.CipherSuites = legacySuites()
-	if cs, ok := p.handshake(cfg); ok {
+	cfg.MinVersion = tls.VersionTLS10 // legacy-only servers still get a kex finding
+	if cs, ok := p.handshake(cfg, "classical key-exchange"); ok {
 		p.classical(cs, pqOK)
 	}
 
@@ -137,7 +138,7 @@ func (p *tlsProber) version(v uint16) (tls.ConnectionState, bool) {
 	if v <= tls.VersionTLS12 {
 		cfg.CipherSuites = legacySuites()
 	}
-	return p.handshake(cfg)
+	return p.handshake(cfg, versionName(v))
 }
 
 // classical records the key exchange the classical probe negotiated: an
@@ -177,11 +178,11 @@ func (p *tlsProber) hybrid(id tls.CurveID) bool {
 	cfg := p.config()
 	cfg.MinVersion = tls.VersionTLS13
 	cfg.CurvePreferences = []tls.CurveID{id}
-	cs, ok := p.handshake(cfg)
+	alg, _, size, _ := mapCurve(id)
+	cs, ok := p.handshake(cfg, alg)
 	if !ok || cs.CurveID != id {
 		return false
 	}
-	alg, _, size, _ := mapCurve(id)
 	p.add(finding.Finding{
 		Algorithm: alg, KeySize: size, Use: "key-exchange", Detector: "live.tls.pq",
 		Evidence: "TLS 1.3 key exchange " + alg + " accepted",
@@ -204,7 +205,8 @@ func (p *tlsProber) config() *tls.Config {
 
 // handshake makes one connection with its own deadline. ok is false if the
 // probe has stopped, the cap is reached, or the server rejected cfg.
-func (p *tlsProber) handshake(cfg *tls.Config) (tls.ConnectionState, bool) {
+// probe names the attempt in any skip it causes.
+func (p *tlsProber) handshake(cfg *tls.Config, probe string) (tls.ConnectionState, bool) {
 	if p.stopped || p.attempts >= maxHandshakes {
 		return tls.ConnectionState{}, false
 	}
@@ -227,13 +229,13 @@ func (p *tlsProber) handshake(cfg *tls.Config) (tls.ConnectionState, bool) {
 		if reason == "" {
 			reason = "unreachable" // any other dial failure: we never reached it
 		}
-		p.fail(reason, err)
+		p.fail(probe, reason, err)
 		return tls.ConnectionState{}, false
 	}
 	tc := tls.Client(conn, cfg)
 	defer tc.Close()
 	if err := tc.HandshakeContext(ctx); err != nil {
-		p.fail(networkFailure(err), err)
+		p.fail(probe, networkFailure(err), err)
 		return tls.ConnectionState{}, false
 	}
 	cs := tc.ConnectionState()
@@ -246,14 +248,21 @@ func (p *tlsProber) handshake(cfg *tls.Config) (tls.ConnectionState, bool) {
 
 // fail handles a failed handshake. A network failure (reason != "") before
 // any handshake has succeeded means the target cannot be probed: record it
-// and stop. After a success, or for a TLS-level rejection, the server simply
-// did not accept this configuration (R23).
-func (p *tlsProber) fail(reason finding.SkipReason, err error) {
-	if reason != "" && !p.anyOK {
+// and stop. After a success a network failure does not stop the probe (R23),
+// but its result is unknown, so it is recorded as a skip naming the probe
+// (R24). A TLS-level rejection means the server did not accept this
+// configuration.
+func (p *tlsProber) fail(probe string, reason finding.SkipReason, err error) {
+	switch {
+	case reason != "" && !p.anyOK:
 		p.stop(reason, err)
-		return
-	}
-	if p.firstReject == nil {
+	case reason != "":
+		what := map[finding.SkipReason]string{
+			"timeout": "timed out", "refused": "was refused", "unreachable": "could not connect",
+		}[reason]
+		p.skips = append(p.skips, finding.Skip{Path: p.path, Reason: reason,
+			Detail: probe + " probe " + what + " after success; result unknown"})
+	case p.firstReject == nil:
 		p.firstReject = err
 	}
 }

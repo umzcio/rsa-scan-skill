@@ -501,8 +501,8 @@ func TestProbeTLSRSAKeyTransport(t *testing.T) {
 }
 
 // TestProbeTLSLegacyStallAfterSuccess: once a modern handshake has
-// succeeded, a stall on a later (legacy) attempt is "not accepted", not a
-// timeout that discards the target.
+// succeeded, a stall on a later (legacy) attempt does not discard the target;
+// it is recorded as a timeout skip naming the probe (R24).
 func TestProbeTLSLegacyStallAfterSuccess(t *testing.T) {
 	srv := tlsServer(t, &tls.Config{})
 	stall, err := net.Listen("tcp", "127.0.0.1:0")
@@ -552,7 +552,13 @@ func TestProbeTLSLegacyStallAfterSuccess(t *testing.T) {
 	if calls != 6 {
 		t.Errorf("dials = %d, want 6", calls)
 	}
-	checkSkips(t, skips, srv.Addr()) // no timeout skip
+	// The probe goes on, but each stalled attempt is recorded as unknown.
+	checkSkips(t, skips, srv.Addr(), "timeout", "timeout")
+	for i, v := range []string{"TLS1.0", "TLS1.1"} {
+		if want := v + " probe timed out after success; result unknown"; skips[i].Detail != want {
+			t.Errorf("skip[%d].Detail = %q, want %q", i, skips[i].Detail, want)
+		}
+	}
 	if len(byAlg(fs, "X25519MLKEM768")) != 1 || len(byDetector(fs, "live.tls.kex")) != 1 ||
 		len(byDetector(fs, "live.tls.cert")) != 2 || len(byDetector(fs, "live.tls.version")) != 0 {
 		t.Errorf("findings = %+v", fs)
@@ -573,4 +579,58 @@ func TestProbeTLSCallerContextDone(t *testing.T) {
 		t.Errorf("findings = %+v", fs)
 	}
 	checkSkips(t, skips, tgt.Addr(), "timeout")
+}
+
+// kexOnly returns the single live.tls.kex finding.
+func kexOnly(t *testing.T, fs []finding.Finding) finding.Finding {
+	t.Helper()
+	kex := byDetector(fs, "live.tls.kex")
+	if len(kex) != 1 {
+		t.Fatalf("kex findings = %+v (all: %+v)", kex, fs)
+	}
+	return kex[0]
+}
+
+func TestProbeTLSKexLegacyOnlyServer(t *testing.T) {
+	tgt := tlsServer(t, &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11})
+	fs, skips := ProbeTLS(context.Background(), tgt, opts(rules.General))
+	checkSkips(t, skips, tgt.Addr())
+	k := kexOnly(t, fs)
+	if k.Algorithm != "X25519" || k.Attrs["pq"] != "none" || k.Attrs["version"] != "TLS1.1" {
+		t.Errorf("kex = %+v", k)
+	}
+	if v := byDetector(fs, "live.tls.version"); len(v) != 2 {
+		t.Errorf("version findings = %+v", v)
+	}
+}
+
+func TestProbeTLSRSAKeyTransportTLS10(t *testing.T) {
+	tgt := tlsServer(t, &tls.Config{
+		Certificates: []tls.Certificate{rsaCert(t)},
+		MinVersion:   tls.VersionTLS10, MaxVersion: tls.VersionTLS10,
+		CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_128_CBC_SHA},
+	})
+	fs, skips := ProbeTLS(context.Background(), tgt, opts(rules.General))
+	checkSkips(t, skips, tgt.Addr())
+	k := kexOnly(t, fs)
+	if k.Algorithm != "RSA" || k.KeySize != 2048 || k.Attrs["pq"] != "none" || k.Attrs["version"] != "TLS1.0" {
+		t.Errorf("kex = %+v", k)
+	}
+	if v := byAlg(fs, "TLS1.0"); len(v) != 1 {
+		t.Errorf("TLS1.0 finding missing: %+v", fs)
+	}
+}
+
+func TestProbeTLSKexTLS12ECDHE(t *testing.T) {
+	tgt := tlsServer(t, &tls.Config{MaxVersion: tls.VersionTLS12})
+	fs, skips := ProbeTLS(context.Background(), tgt, opts(rules.General))
+	checkSkips(t, skips, tgt.Addr())
+	k := kexOnly(t, fs)
+	if k.Algorithm != "X25519" || k.Curve != "X25519" || k.Use != "key-exchange" ||
+		k.Attrs["pq"] != "none" || k.Attrs["version"] != "TLS1.2" {
+		t.Errorf("kex = %+v", k)
+	}
+	if len(byDetector(fs, "live.tls.pq")) != 0 {
+		t.Errorf("PQ finding from a TLS 1.2 server: %+v", fs)
+	}
 }
