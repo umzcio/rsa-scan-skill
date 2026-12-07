@@ -29,7 +29,7 @@ const notDetectableDetail = "finite-field DHE, SSLv3 and cipher-suite enumeratio
 // ProbeOptions configures a live probe.
 type ProbeOptions struct {
 	Timeout time.Duration // per handshake; DefaultTimeout if zero
-	Profile rules.Profile // cnsa2 adds a SecP384r1MLKEM1024 probe
+	Profile rules.Profile // kept for callers; every profile runs the same probes
 	// ClientVersion is sent in the SSH identification string; "dev" if empty.
 	ClientVersion string
 	// Dial replaces the network dialer (tests). Nil uses net.Dialer.
@@ -97,10 +97,15 @@ func (p *tlsProber) run() {
 		p.version(v)
 	}
 
-	// 2. Hybrid post-quantum key exchange, offered alone. Go also completes
-	// the handshake after a HelloRetryRequest, so success means the server
-	// accepted this group either way.
+	// 2. Hybrid post-quantum key exchange, each group offered alone. Go also
+	// completes the handshake after a HelloRetryRequest, so success means the
+	// server accepted this group either way. The CNSA 2.0 hybrid is probed
+	// under every profile (R37): the profile only decides, at render time,
+	// whether a finding passes, so one CBOM renders correctly under both. Its
+	// constant is always present on the Go version this module requires
+	// (go 1.27), so there is no not-testable-this-build path.
 	pqOK := p.hybrid(tls.X25519MLKEM768)
+	pqOK = p.hybrid(tls.SecP384r1MLKEM1024) || pqOK
 
 	// 3. Classical key exchange: ECDHE groups, plus every suite so that RSA
 	// key transport is negotiated (and reported) if it is all the server has.
@@ -112,13 +117,7 @@ func (p *tlsProber) run() {
 		p.classical(cs, pqOK)
 	}
 
-	// 4. CNSA 2.0 hybrid. The constant is always present on the Go version
-	// this module requires (go 1.27), so no not-testable-this-build path.
-	if p.o.Profile == rules.CNSA2 {
-		p.hybrid(tls.SecP384r1MLKEM1024)
-	}
-
-	// 5. Legacy versions, last. Go's client only offers TLS 1.0/1.1 when
+	// 4. Legacy versions, last. Go's client only offers TLS 1.0/1.1 when
 	// MinVersion says so, and only offers the insecure suites when
 	// CipherSuites lists them; no GODEBUG setting is needed.
 	for _, v := range []uint16{tls.VersionTLS10, tls.VersionTLS11} {

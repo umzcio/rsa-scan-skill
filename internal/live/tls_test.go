@@ -160,8 +160,12 @@ func TestProbeTLSPQServer(t *testing.T) {
 	if v := byDetector(fs, "live.tls.version"); len(v) != 0 {
 		t.Errorf("default server should not accept TLS 1.0/1.1: %+v", v)
 	}
-	if len(byAlg(fs, "SecP384r1MLKEM1024")) != 0 {
-		t.Errorf("cnsa2-only probe ran under general")
+	// R37: the CNSA 2.0 hybrid is probed under every profile; the profile
+	// only decides at render time whether it passes.
+	if h := byAlg(fs, "SecP384r1MLKEM1024"); len(h) != 1 || h[0].Detector != "live.tls.pq" {
+		t.Errorf("SecP384r1MLKEM1024 not probed under general: %+v", h)
+	} else if c := r.Classify(h[0], rules.General); !c.Passes {
+		t.Errorf("SecP384r1MLKEM1024 should pass general: %+v", c)
 	}
 	kex := byDetector(fs, "live.tls.kex")
 	if len(kex) != 1 || kex[0].Algorithm != "X25519" || kex[0].Curve != "X25519" || kex[0].Attrs["pq"] != "" {
@@ -222,6 +226,17 @@ func TestProbeTLSCNSA2Hybrid(t *testing.T) {
 	r, _ := rules.Load()
 	if c := r.Classify(h[0], rules.CNSA2); !c.Passes {
 		t.Errorf("SecP384r1MLKEM1024 should pass cnsa2: %+v", c)
+	}
+
+	// Only the CNSA 2.0 hybrid: found under general too, and the classical
+	// key exchange is not marked as lacking post-quantum protection.
+	tgt = tlsServer(t, &tls.Config{CurvePreferences: []tls.CurveID{tls.SecP384r1MLKEM1024, tls.CurveP384}})
+	fs, _ = ProbeTLS(context.Background(), tgt, opts(rules.General))
+	if h := byAlg(fs, "SecP384r1MLKEM1024"); len(h) != 1 {
+		t.Errorf("general: SecP384r1MLKEM1024 = %+v", h)
+	}
+	if kex := byDetector(fs, "live.tls.kex"); len(kex) != 1 || kex[0].Attrs["pq"] != "" {
+		t.Errorf("general: kex = %+v", kex)
 	}
 
 	// A server without the CNSA 2.0 hybrid gives no such finding.
@@ -531,14 +546,14 @@ func TestProbeTLSLegacyStallAfterSuccess(t *testing.T) {
 		}
 	}()
 
-	// Under general the order is 1.3, 1.2, PQ, classical, then 1.0 and 1.1:
-	// dials 5 and 6 are the legacy attempts, and they go to the staller.
+	// The order is 1.3, 1.2, the two PQ hybrids, classical, then 1.0 and
+	// 1.1: dials 6 and 7 are the legacy attempts, and they go to the staller.
 	calls := 0
 	o := ProbeOptions{Timeout: 300 * time.Millisecond, Profile: rules.General}
 	o.Dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		calls++
 		addr := srv.Addr()
-		if calls >= 5 {
+		if calls >= 6 {
 			addr = stall.Addr().String()
 		}
 		var d net.Dialer
@@ -549,8 +564,8 @@ func TestProbeTLSLegacyStallAfterSuccess(t *testing.T) {
 	if el := time.Since(start); el > 3*time.Second {
 		t.Errorf("took %v", el)
 	}
-	if calls != 6 {
-		t.Errorf("dials = %d, want 6", calls)
+	if calls != 7 {
+		t.Errorf("dials = %d, want 7", calls)
 	}
 	// The probe goes on, but each stalled attempt is recorded as unknown.
 	checkSkips(t, skips, srv.Addr(), "timeout", "timeout")
