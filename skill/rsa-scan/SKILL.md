@@ -125,6 +125,10 @@ exact same full command, filled in (every surface, same flags), elevated, writin
   `env HOME="$HOME"` keeps the scan of their own `~/.ssh`; plain sudo may
   switch HOME to root's. If sudo can't prompt for a password there, they run
   it in a separate terminal.
+  On macOS the elevated rerun is meant to add the `/etc/ssh` host keys; its
+  keychain results (personal certificates and code-signing identities) still
+  come from the invoking user's login keychain, which the scanner names
+  explicitly when run through sudo, not from root's.
 - Windows: "Open an elevated terminal (Run as administrator) and run
   `<skill dir>\bin\rsa-scan-windows-<arch>.exe scan <same flags> -o <output dir>\inventory-elevated.cbom.json`"
   (fill in `<arch>` as under "The launcher").

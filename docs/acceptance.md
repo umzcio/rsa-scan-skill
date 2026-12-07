@@ -83,6 +83,10 @@ screenshot is kept outside the repo (`<out>/report-run2.png`).
 - The privacy grep deviates from the brief as described above.
 - The first command in SKILL.md step 2 has the scanner print one summary line;
   the elevated rerun was not exercised in this run.
+- macOS elevated rerun: manual verification pending. Under `sudo` the scanner
+  reads the invoking user's login keychain (resolved from `SUDO_USER`) for
+  personal certificates and code-signing identities; unit tests cover this
+  through the injected `security` runner only.
 
 ## Part B: live hosts
 

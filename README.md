@@ -308,6 +308,10 @@ architecture; there is no merging of inventories across hosts in v1.
 - Reading the Windows and Linux certificate stores is verified by
   compilation only until the test workflow in `.github/workflows` runs on
   Windows and Linux runners.
+- macOS elevated rerun: manual verification pending. Run through `sudo`,
+  the scanner reads the invoking user's login keychain (from `SUDO_USER`)
+  for personal certificates and code-signing identities; this is covered by
+  unit tests but has not yet been exercised under a real `sudo`.
 - Code detection is pattern-based. It finds calls and settings, not data
   flow, and it reports matches in comments and test fixtures; the review
   step is what removes false positives and adds implicit cryptography.

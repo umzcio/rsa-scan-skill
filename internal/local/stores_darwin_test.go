@@ -13,6 +13,8 @@ import (
 	"encoding/pem"
 	"errors"
 	"math/big"
+	"os/user"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -172,5 +174,66 @@ func TestDarwinTrustStoreNonEmpty(t *testing.T) {
 		if f.Control != "vendor" || f.Surface != "local" || !strings.HasPrefix(f.Path, "store:") {
 			t.Errorf("bad root %+v", f)
 		}
+	}
+}
+
+func TestDarwinInvokingUserKeychain(t *testing.T) {
+	lookup := func(name string) (*user.User, error) {
+		if name != "alex" {
+			return nil, user.UnknownUserError(name)
+		}
+		return &user.User{Username: "alex", HomeDir: "/Users/alex"}, nil
+	}
+	db := "/Users/alex/Library/Keychains/login.keychain-db"
+	legacy := "/Users/alex/Library/Keychains/login.keychain"
+	cases := []struct {
+		name     string
+		euid     int
+		sudoUser string
+		exists   []string
+		want     string
+	}{
+		{"not elevated", 501, "alex", []string{db}, ""},
+		{"root without sudo", 0, "", []string{db}, ""},
+		{"sudo from root", 0, "root", []string{db}, ""},
+		{"sudo", 0, "alex", []string{db}, db},
+		{"sudo, legacy keychain", 0, "alex", []string{legacy}, legacy},
+		{"sudo, no keychain", 0, "alex", nil, ""},
+		{"sudo, unknown user", 0, "nobody-here", []string{db}, ""},
+	}
+	for _, c := range cases {
+		exists := func(p string) bool { return slices.Contains(c.exists, p) }
+		if got := sudoUserKeychain(c.euid, c.sudoUser, lookup, exists); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// TestDarwinElevatedReadsInvokingUsersKeychain: under sudo the user keychain
+// search list is root's, so the invoking user's login keychain is named
+// explicitly to every security call that reads user keychains.
+func TestDarwinElevatedReadsInvokingUsersKeychain(t *testing.T) {
+	const login = "/Users/alex/Library/Keychains/login.keychain-db"
+	const label = "Apple Development: Example Dev (ABCDE12345)"
+	old := invokingUserKeychain
+	t.Cleanup(func() { invokingUserKeychain = old })
+	invokingUserKeychain = func() string { return login }
+	signing, signingSHA := leafCert(t, label)
+	fakeSecurity(t, map[string]fakeOut{
+		"find-certificate -a -p " + login:                                         {stdout: signing},
+		"find-certificate -a -p " + systemKeychain:                                {},
+		"find-certificate -a -p " + rootsKeychain:                                 {},
+		"find-identity -v -p codesigning " + login + " " + systemKeychain:         {stdout: "  1) " + signingSHA + " \"" + label + "\"\n     1 valid identities found\n"},
+		"find-certificate -a -c " + label + " -p " + login + " " + systemKeychain: {stdout: signing},
+	})
+	fs, cov := scanStores(Options{})
+	if p := find(fs, "local.store.certificate"); len(p) != 1 || p[0].Path != "store:login.keychain-db" {
+		t.Errorf("personal certs: %+v", p)
+	}
+	if ids := find(fs, "local.keychain.codesign"); len(ids) != 1 || ids[0].Algorithm != "ECDSA" {
+		t.Errorf("identities: %+v", ids)
+	}
+	if len(cov.Skipped) != 0 {
+		t.Errorf("skips %+v", cov.Skipped)
 	}
 }

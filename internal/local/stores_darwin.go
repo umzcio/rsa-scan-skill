@@ -9,7 +9,9 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
+	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -45,11 +47,47 @@ var runSecurity = func(args ...string) ([]byte, string, error) {
 	return out.Bytes(), errb.String(), err
 }
 
+// invokingUserKeychain returns the login keychain of the user who ran
+// rsa-scan through sudo, or "" when not running elevated through sudo.
+// Tests replace it.
+var invokingUserKeychain = func() string {
+	return sudoUserKeychain(os.Geteuid(), os.Getenv("SUDO_USER"), user.Lookup,
+		func(p string) bool { _, err := os.Stat(p); return err == nil })
+}
+
+// sudoUserKeychain finds the login keychain of sudoUser when running as root
+// (euid 0) through sudo: under sudo the user keychain search list is root's,
+// so the invoking user's keychain has to be named explicitly.
+func sudoUserKeychain(euid int, sudoUser string, lookup func(string) (*user.User, error), exists func(string) bool) string {
+	if euid != 0 || sudoUser == "" || sudoUser == "root" {
+		return ""
+	}
+	u, err := lookup(sudoUser)
+	if err != nil || u.HomeDir == "" {
+		return ""
+	}
+	for _, name := range []string{"login.keychain-db", "login.keychain"} {
+		if p := filepath.Join(u.HomeDir, "Library", "Keychains", name); exists(p) {
+			return p
+		}
+	}
+	return ""
+}
+
 // scanStores reads the user's keychains and the System keychain (control
 // you), the system trust roots (vendor) and the code-signing identities.
+// Elevated through sudo, the user keychain is the invoking user's login
+// keychain, and identity lookups name it (and the System keychain) instead
+// of relying on root's search list.
 func scanStores(Options) ([]finding.Finding, finding.Coverage) {
 	s := &stores{}
-	keychains := userKeychains(s)
+	var keychains, search []string
+	if kc := invokingUserKeychain(); kc != "" {
+		keychains = []string{kc}
+		search = []string{kc, systemKeychain}
+	} else {
+		keychains = userKeychains(s)
+	}
 	if !containsPath(keychains, systemKeychain) {
 		keychains = append(keychains, systemKeychain)
 	}
@@ -57,7 +95,7 @@ func scanStores(Options) ([]finding.Finding, finding.Coverage) {
 		keychain(s, kc, "you", "local.store.certificate")
 	}
 	keychain(s, rootsKeychain, "vendor", "local.truststore")
-	codesignIdentities(s)
+	codesignIdentities(s, search)
 	return s.findings, s.cov
 }
 
@@ -103,10 +141,11 @@ var identityLine = regexp.MustCompile(`^\s*\d+\)\s+([0-9A-Fa-f]{40})\s+"(.*)"\s*
 
 // codesignIdentities records each valid code-signing identity: a long-lived
 // signing key the user controls. Algorithm and size come from the identity's
-// certificate when it can be found by label and SHA-1.
-func codesignIdentities(s *stores) {
+// certificate when it can be found by label and SHA-1. search names the
+// keychains to look in; nil means the default search list.
+func codesignIdentities(s *stores, search []string) {
 	const name = "codesigning"
-	out, stderr, err := runSecurity("find-identity", "-v", "-p", "codesigning")
+	out, stderr, err := runSecurity(append([]string{"find-identity", "-v", "-p", "codesigning"}, search...)...)
 	if err != nil {
 		reason, detail := securityFailure(stderr, err)
 		s.fail(name, reason, detail)
@@ -129,7 +168,7 @@ func codesignIdentities(s *stores) {
 			Detector: "local.keychain.codesign", Evidence: finding.Redact("code-signing identity: " + label),
 			Attrs: map[string]string{},
 		}
-		if c, ok := identityCert(label, sha); ok {
+		if c, ok := identityCert(label, sha, search); ok {
 			fd.Algorithm, fd.KeySize, fd.Curve = c.Algorithm, c.KeySize, c.Curve
 			for k, v := range c.Attrs {
 				fd.Attrs[k] = v
@@ -141,9 +180,9 @@ func codesignIdentities(s *stores) {
 }
 
 // identityCert finds the certificate with the given SHA-1 among those whose
-// name matches label.
-func identityCert(label, sha string) (finding.Finding, bool) {
-	out, _, err := runSecurity("find-certificate", "-a", "-c", label, "-p")
+// name matches label, in the search keychains (nil: the default list).
+func identityCert(label, sha string, search []string) (finding.Finding, bool) {
+	out, _, err := runSecurity(append([]string{"find-certificate", "-a", "-c", label, "-p"}, search...)...)
 	if err != nil {
 		return finding.Finding{}, false
 	}
