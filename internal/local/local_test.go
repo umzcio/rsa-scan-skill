@@ -1,0 +1,213 @@
+package local
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/json"
+	"encoding/pem"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/ssh"
+
+	"rsascan/internal/finding"
+)
+
+func write(t *testing.T, path string, data []byte, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func pemOf(t *testing.T, b *pem.Block) []byte {
+	t.Helper()
+	return pem.EncodeToMemory(b)
+}
+
+type sshFixture struct {
+	edPriv, rsaEncPriv, authorized []byte
+}
+
+func makeSSH(t *testing.T) sshFixture {
+	t.Helper()
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	b, err := ssh.MarshalPrivateKey(priv, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rk, err := rsa.GenerateKey(rand.Reader, 3072)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eb, err := ssh.MarshalPrivateKeyWithPassphrase(rk, "", []byte("pw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, _ := ssh.NewPublicKey(pub)
+	rp, _ := ssh.NewPublicKey(&rk.PublicKey)
+	auth := string(ssh.MarshalAuthorizedKey(sp)) + string(ssh.MarshalAuthorizedKey(rp))
+	return sshFixture{pemOf(t, b), pemOf(t, eb), []byte(auth)}
+}
+
+func find(fs []finding.Finding, detector string) []finding.Finding {
+	var out []finding.Finding
+	for _, f := range fs {
+		if f.Detector == detector {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func TestLocalSSHKeys(t *testing.T) {
+	home := t.TempDir()
+	fx := makeSSH(t)
+	write(t, filepath.Join(home, ".ssh", "id_ed25519"), fx.edPriv, 0o600)
+	write(t, filepath.Join(home, ".ssh", "id_rsa"), fx.rsaEncPriv, 0o600)
+	write(t, filepath.Join(home, ".ssh", "authorized_keys"), fx.authorized, 0o600)
+	write(t, filepath.Join(home, ".ssh", "known_hosts"), []byte("example.org "+strings.SplitN(string(fx.authorized), "\n", 2)[0]+"\n"), 0o600)
+	fs, cov := Scan(Options{Home: home, SystemRoots: []string{}})
+	if len(fs) != 5 {
+		t.Fatalf("want 5 findings, got %d: %+v", len(fs), fs)
+	}
+	if cov.FilesRead != 4 || len(cov.Skipped) != 0 {
+		t.Fatalf("coverage %+v", cov)
+	}
+	ed := find(fs, "local.key.private-key")
+	if len(ed) != 2 {
+		t.Fatalf("private keys: %+v", ed)
+	}
+	for _, f := range ed {
+		if f.Surface != "local" || f.Control != "you" || f.ID == "" || !filepath.IsAbs(f.Path) {
+			t.Errorf("bad finding %+v", f)
+		}
+		switch {
+		case strings.HasSuffix(f.Path, "id_rsa"):
+			if f.Algorithm != "RSA" || f.KeySize != 3072 || f.Attrs["encrypted"] != "true" {
+				t.Errorf("encrypted rsa: %+v", f)
+			}
+		case strings.HasSuffix(f.Path, "id_ed25519"):
+			if f.Algorithm != "EdDSA" || f.Attrs["encrypted"] != "" {
+				t.Errorf("ed25519: %+v", f)
+			}
+		}
+	}
+	if a := find(fs, "local.ssh.authorized-keys"); len(a) != 2 || a[0].Algorithm != "EdDSA" || a[1].Algorithm != "RSA" || a[1].KeySize != 3072 {
+		t.Errorf("authorized_keys: %+v", a)
+	}
+	if k := find(fs, "local.ssh.known-hosts"); len(k) != 1 || k[0].Control != "you" {
+		t.Errorf("known_hosts: %+v", k)
+	}
+}
+
+func TestLocalNeedsElevation(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs unix non-root")
+	}
+	home, sys := t.TempDir(), t.TempDir()
+	fx := makeSSH(t)
+	write(t, filepath.Join(sys, "ssh_host_ed25519_key"), fx.edPriv, 0o000)
+	write(t, filepath.Join(home, ".ssh", "id_ed25519"), fx.edPriv, 0o000)
+	write(t, filepath.Join(sys, "locked", "x.pem"), fx.edPriv, 0o600)
+	if err := os.Chmod(filepath.Join(sys, "locked"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(filepath.Join(sys, "locked"), 0o755) })
+	fs, cov := Scan(Options{Home: home, SystemRoots: []string{sys, filepath.Join(sys, "missing")}})
+	if len(fs) != 0 {
+		t.Fatalf("unexpected findings %+v", fs)
+	}
+	got := map[string]finding.SkipReason{}
+	for _, s := range cov.Skipped {
+		got[filepath.Base(s.Path)] = s.Reason
+	}
+	if len(cov.Skipped) != 3 || got["ssh_host_ed25519_key"] != "needs-elevation" || got["locked"] != "needs-elevation" || got["id_ed25519"] != "unreadable" {
+		t.Fatalf("skips: %+v", cov.Skipped)
+	}
+}
+
+func TestLocalExtraPaths(t *testing.T) {
+	dir := t.TempDir()
+	fx := makeSSH(t)
+	write(t, filepath.Join(dir, "one", "a.pem"), fx.edPriv, 0o600)
+	write(t, filepath.Join(dir, "one", "notes.txt"), []byte("hello"), 0o600)
+	write(t, filepath.Join(dir, "one", "disguised"), fx.edPriv, 0o600)
+	write(t, filepath.Join(dir, "single.key"), fx.rsaEncPriv, 0o600)
+	write(t, filepath.Join(dir, "one", "big.pem"), make([]byte, maxFileSize+1), 0o600)
+	if err := os.Symlink(filepath.Join(dir, "single.key"), filepath.Join(dir, "one", "link.key")); err != nil {
+		t.Skip("no symlinks")
+	}
+	fs, cov := Scan(Options{Home: t.TempDir(), SystemRoots: []string{}, ExtraPaths: []string{
+		filepath.Join(dir, "single.key"), filepath.Join(dir, "one"), filepath.Join(dir, "nope"),
+	}})
+	if len(fs) != 3 || cov.FilesRead != 3 {
+		t.Fatalf("findings %d filesRead %d: %+v", len(fs), cov.FilesRead, fs)
+	}
+	reasons := map[string]string{}
+	for _, s := range cov.Skipped {
+		reasons[filepath.Base(s.Path)] = string(s.Reason) + "/" + s.Detail
+	}
+	want := map[string]string{
+		"notes.txt": "type-not-claimed/", "big.pem": "too-large/", "link.key": "symlink/symlinks are not followed",
+		"nope": "unreadable/not found",
+	}
+	for k, v := range want {
+		if reasons[k] != v {
+			t.Errorf("skip %s = %q want %q (all %v)", k, reasons[k], v, reasons)
+		}
+	}
+}
+
+func TestLocalDefaultRootsStaySilent(t *testing.T) {
+	sys := t.TempDir()
+	write(t, filepath.Join(sys, "notes.txt"), []byte("hello"), 0o644)
+	write(t, filepath.Join(sys, "certs", "root.pem"), []byte("x"), 0o644)
+	write(t, filepath.Join(sys, "a", "b", "c", "d", "e", "deep.pem"), []byte("-----BEGIN CERTIFICATE-----\n"), 0o644)
+	write(t, filepath.Join(sys, "nginx", "nginx.conf"), []byte("ssl_protocols TLSv1 TLSv1.2;\nssl_ecdh_curve prime256v1;\n"), 0o644)
+	write(t, filepath.Join(sys, "sshd_config"), []byte("KexAlgorithms curve25519-sha256\n"), 0o644)
+	fs, cov := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, []string{filepath.ToSlash(filepath.Join(sys, "certs"))})
+	for _, s := range cov.Skipped {
+		if s.Reason == "type-not-claimed" || strings.Contains(s.Path, "certs") {
+			t.Errorf("unexpected skip %+v", s)
+		}
+		if strings.Contains(s.Path, "deep.pem") {
+			t.Errorf("depth limit not applied: %+v", s)
+		}
+	}
+	if cov.FilesRead != 2 {
+		t.Errorf("filesRead %d, want 2 (nginx.conf, sshd_config)", cov.FilesRead)
+	}
+	if len(find(fs, "local.config.nginx")) == 0 || len(find(fs, "local.config.sshd")) == 0 {
+		t.Errorf("config detectors missing: %+v", fs)
+	}
+}
+
+func TestLocalNoKeyBytes(t *testing.T) {
+	home := t.TempDir()
+	fx := makeSSH(t)
+	write(t, filepath.Join(home, ".ssh", "id_ed25519"), fx.edPriv, 0o600)
+	write(t, filepath.Join(home, ".ssh", "id_rsa"), fx.rsaEncPriv, 0o600)
+	fs, cov := Scan(Options{Home: home, SystemRoots: []string{}})
+	b, _ := json.Marshal(struct {
+		F []finding.Finding
+		C finding.Coverage
+	}{fs, cov})
+	for _, key := range [][]byte{fx.edPriv, fx.rsaEncPriv} {
+		for _, l := range strings.Split(string(key), "\n") {
+			if len(l) > 20 && !strings.HasPrefix(l, "-----") && strings.Contains(string(b), l) {
+				t.Fatalf("key body line leaked: %q", l)
+			}
+		}
+	}
+	if len(fs) != 2 {
+		t.Fatalf("findings: %+v", fs)
+	}
+}
