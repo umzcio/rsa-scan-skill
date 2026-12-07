@@ -101,13 +101,13 @@ func primitive(f finding.Finding) string {
 		return "pke"
 	case "ECDH", "X25519", "DH":
 		return "key-agree"
-	case "ML-KEM", "X25519MLKEM768", "SecP384r1MLKEM1024":
+	case "ML-KEM", "X25519MLKEM768", "SecP384r1MLKEM1024", "SecP256r1MLKEM768":
 		return "kem"
-	case "ECDSA", "EdDSA", "DSA", "ML-DSA", "SLH-DSA":
+	case "ECDSA", "EdDSA", "DSA", "ML-DSA", "SLH-DSA", "LMS", "XMSS":
 		return "signature"
 	case "MD5", "SHA-1":
 		return "hash"
-	case "3DES":
+	case "3DES", "AES":
 		return "block-cipher"
 	case "RC4":
 		return "stream-cipher"

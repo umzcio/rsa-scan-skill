@@ -35,6 +35,10 @@ func runScan(args []string, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "rsa-scan scan: unexpected argument %q\n%s", fs.Arg(0), scanUsage)
+		return 2
+	}
 	if len(roots) == 0 {
 		fmt.Fprintf(stderr, "rsa-scan scan: no surface given\n%s", scanUsage)
 		return 2

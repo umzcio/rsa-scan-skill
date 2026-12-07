@@ -182,3 +182,32 @@ func TestRulesSubcommandBadProfile(t *testing.T) {
 		t.Fatalf("code=%d stderr=%q", code, errs)
 	}
 }
+
+func TestScanCmdDefaultOutputPath(t *testing.T) {
+	dir := t.TempDir()
+	src, _ := filepath.Abs("testdata/repo")
+	cmd := exec.Command(testBin, "scan", "--code", src)
+	cmd.Dir = dir
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	matches, _ := filepath.Glob(filepath.Join(dir, "rsa-scan-output", "????-??-??", "inventory.cbom.json"))
+	if len(matches) != 1 {
+		t.Fatalf("default output not found, got %v", matches)
+	}
+}
+
+func TestScanCmdBadArgs(t *testing.T) {
+	_, errs, code := goRun(t, "scan", "--code", "testdata/repo", "--profile", "fips")
+	if code != 2 || !strings.Contains(errs, "fips") {
+		t.Errorf("bad profile: code=%d stderr=%q", code, errs)
+	}
+	_, errs, code = goRun(t, "scan", "--code", "testdata/does-not-exist", "-o", filepath.Join(t.TempDir(), "x.json"))
+	if code != 1 || !strings.Contains(errs, "does-not-exist") {
+		t.Errorf("missing path: code=%d stderr=%q", code, errs)
+	}
+	_, errs, code = goRun(t, "scan", "--code", "testdata/repo", "extra")
+	if code != 2 || !strings.Contains(errs, "usage") {
+		t.Errorf("positional: code=%d stderr=%q", code, errs)
+	}
+}

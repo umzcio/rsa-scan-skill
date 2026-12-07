@@ -43,7 +43,7 @@ type File struct {
 var excludedDirs = map[string]bool{
 	".git": true, "node_modules": true, "vendor": true, "dist": true, "build": true,
 	"target": true, ".venv": true, "venv": true, "__pycache__": true,
-	".terraform": true, "Pods": true,
+	".terraform": true, "Pods": true, "rsa-scan-output": true,
 }
 
 var sourceLang = map[string]string{

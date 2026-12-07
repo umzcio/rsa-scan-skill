@@ -316,3 +316,16 @@ func TestWalkUnclaimedPEMSniff(t *testing.T) {
 		t.Errorf("FilesRead = %d", cov.FilesRead)
 	}
 }
+
+func TestWalkExcludesOwnOutput(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "rsa-scan-output/2026-12-06/inventory.cbom.json", []byte("{}"))
+	write(t, root, "a.py", []byte("x"))
+	files, _, cov := collect(root, Options{})
+	if _, ok := files["rsa-scan-output/2026-12-06/inventory.cbom.json"]; ok {
+		t.Error("own output visited")
+	}
+	if s, ok := skipFor(cov, "rsa-scan-output"); !ok || s.Reason != "excluded-dir" {
+		t.Errorf("skip = %+v, %v", s, ok)
+	}
+}
