@@ -29,7 +29,7 @@ var pageParts = sync.OnceValues(func() ([2]string, error) { return splitPage(tem
 
 // splitPage returns tmpl split around the data, with the CSP allowing only
 // the page's own script (by hash), so injected markup could not run script
-// even if a data string ever escaped the JSON. Line endings are normalised to
+// even if a data string ever escaped the JSON. Line endings are normalized to
 // LF first: browsers hash the script after the HTML parser turns CRLF and CR
 // into LF, so a CRLF checkout would otherwise block the script.
 func splitPage(tmpl string) ([2]string, error) {

@@ -117,7 +117,7 @@ func detectJWT(mk mkFunc, line string) []finding.Finding {
 	return []finding.Finding{fd}
 }
 
-// curveFindings emits one key-exchange finding per recognised curve or hybrid
+// curveFindings emits one key-exchange finding per recognized curve or hybrid
 // group in a colon- or comma-separated list.
 func curveFindings(mk mkFunc, detector, list string) []finding.Finding {
 	var out []finding.Finding

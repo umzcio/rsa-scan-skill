@@ -194,9 +194,9 @@ func capOffered(s string) string {
 	return s
 }
 
-// unrecognised names the entries of list for a not-detectable-v1 skip.
-func unrecognised(what string, list []string) string {
-	return capOffered(what + " not recognised: " + printable(strings.Join(list, ",")))
+// unrecognized names the entries of list for a not-detectable-v1 skip.
+func unrecognized(what string, list []string) string {
+	return capOffered(what + " not recognized: " + printable(strings.Join(list, ",")))
 }
 
 func sshFindings(path, banner string, kex, hostKeys []string) ([]finding.Finding, []finding.Skip) {
@@ -246,7 +246,7 @@ func sshFindings(path, banner string, kex, hostKeys []string) ([]finding.Finding
 	}
 
 	if len(out) == 0 {
-		skips = append(skips, finding.Skip{Path: path, Reason: "not-detectable-v1", Detail: unrecognised("key exchange", kex)})
+		skips = append(skips, finding.Skip{Path: path, Reason: "not-detectable-v1", Detail: unrecognized("key exchange", kex)})
 	}
 	nKex := len(out)
 
@@ -264,7 +264,7 @@ func sshFindings(path, banner string, kex, hostKeys []string) ([]finding.Finding
 		}, hostKeys))
 	}
 	if len(out) == nKex {
-		skips = append(skips, finding.Skip{Path: path, Reason: "not-detectable-v1", Detail: unrecognised("host key algorithms", hostKeys)})
+		skips = append(skips, finding.Skip{Path: path, Reason: "not-detectable-v1", Detail: unrecognized("host key algorithms", hostKeys)})
 	}
 	return out, skips
 }

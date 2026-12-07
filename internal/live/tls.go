@@ -266,7 +266,7 @@ func (p *tlsProber) stop(reason finding.SkipReason, err error) {
 }
 
 // dialTarget connects to addr with o.Dial (or a net.Dialer). On error the
-// reason classifies the failure; any dial failure that is not a recognised
+// reason classifies the failure; any dial failure that is not a recognized
 // network failure counts as "unreachable".
 func dialTarget(ctx context.Context, o ProbeOptions, addr string) (net.Conn, finding.SkipReason, error) {
 	dial := o.Dial

@@ -212,7 +212,7 @@ func TestRenderCSPAllowsOnlyTheAppScript(t *testing.T) {
 	}
 }
 
-// TestRenderCRLFTemplate: browsers hash the script after normalising CRLF and
+// TestRenderCRLFTemplate: browsers hash the script after normalizing CRLF and
 // CR to LF, so a CRLF checkout must still produce a hash the browser accepts.
 func TestRenderCRLFTemplate(t *testing.T) {
 	lf := strings.ReplaceAll(templateHTML, "\r\n", "\n")
@@ -227,7 +227,7 @@ func TestRenderCRLFTemplate(t *testing.T) {
 	app := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindStringSubmatch(lf)
 	sum := sha256.Sum256([]byte(app[1]))
 	if want := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"; !strings.Contains(page, want) {
-		t.Errorf("CSP lacks the LF-normalised script hash %s", want)
+		t.Errorf("CSP lacks the LF-normalized script hash %s", want)
 	}
 }
 

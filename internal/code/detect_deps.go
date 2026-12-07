@@ -7,7 +7,7 @@ import (
 	"rsascan/internal/finding"
 )
 
-// depRule recognises one library in one ecosystem's manifest. Re must capture
+// depRule recognizes one library in one ecosystem's manifest. Re must capture
 // the version in its last group when the version sits on the same line.
 // VersionAhead names a multi-line form (Maven): the version is on one of the
 // next few lines.

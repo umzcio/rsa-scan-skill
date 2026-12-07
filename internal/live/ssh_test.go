@@ -247,7 +247,7 @@ func TestProbeSSHIdentString(t *testing.T) {
 	}
 }
 
-func TestProbeSSHUnrecognisedAlgorithms(t *testing.T) {
+func TestProbeSSHUnrecognizedAlgorithms(t *testing.T) {
 	tg := sshServer(t, "weird-kex,ext-info-s", "sk-ssh-ed25519@openssh.com")
 	fs, skips := ProbeSSH(context.Background(), tg, opts(""))
 	if len(fs) != 0 || len(skips) != 2 {
@@ -263,7 +263,7 @@ func TestProbeSSHUnrecognisedAlgorithms(t *testing.T) {
 	}
 }
 
-func TestProbeSSHAttrsSanitised(t *testing.T) {
+func TestProbeSSHAttrsSanitized(t *testing.T) {
 	long := strings.Repeat("x", 600) + "," + strings.Repeat("y", 600)
 	tg := rawServer(t, func(c net.Conn) {
 		c.Write([]byte("SSH-2.0-a\x1b[31mb\r\n"))

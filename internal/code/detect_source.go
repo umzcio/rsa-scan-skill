@@ -70,7 +70,7 @@ func DetectSource(f File) []finding.Finding {
 		}
 		line := bytes.TrimSuffix(data[:eol], []byte{'\r'})
 		// chunk is the line plus a few following lines (no copy), so a call
-		// whose arguments sit on later lines can still be recognised.
+		// whose arguments sit on later lines can still be recognized.
 		end := next
 		for k := 0; k < lookAheadLines && end < len(data); k++ {
 			if i := bytes.IndexByte(data[end:], '\n'); i >= 0 {

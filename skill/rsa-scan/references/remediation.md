@@ -40,7 +40,7 @@ weakens security is worse than a late one.
 5. **Never weaken tests or TLS verification.** Don't skip, delete or loosen
    tests to get green. Don't set `InsecureSkipVerify`, `verify=False`,
    `rejectUnauthorized: false`, `-k`, or lower minimum TLS versions. If a test
-   fails because behaviour changed on purpose, update its expectation and say
+   fails because behavior changed on purpose, update its expectation and say
    so in the commit message.
 6. **Tests before and after each change.** Run the relevant tests before the
    edit and after it. A change whose tests fail after the edit is reverted,

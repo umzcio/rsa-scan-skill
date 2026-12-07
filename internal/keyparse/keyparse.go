@@ -7,7 +7,7 @@ package keyparse
 
 import (
 	"bytes"
-	"crypto/dsa" //nolint:staticcheck // DSA keys must still be recognised
+	"crypto/dsa" //nolint:staticcheck // DSA keys must still be recognized
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -42,7 +42,7 @@ const MaxFileSize = 4 << 20
 // ErrTooLarge is returned for inputs over MaxFileSize.
 var ErrTooLarge = errors.New("keyparse: input exceeds MaxFileSize")
 
-// ErrNoKeys is returned when the input holds nothing recognisable.
+// ErrNoKeys is returned when the input holds nothing recognizable.
 var ErrNoKeys = errors.New("keyparse: no key or certificate found")
 
 // KeyInfo describes one key or certificate. It deliberately has no field
@@ -251,7 +251,7 @@ func parseBlock(b *pem.Block) (ki KeyInfo, ok bool, err error) {
 			ki = fromPub(KindPrivateKey, pub)
 			return ki, true, nil
 		}
-		// Recognisably a private key even if we cannot open it (e.g. DSA).
+		// Recognizably a private key even if we cannot open it (e.g. DSA).
 		return KeyInfo{Kind: KindPrivateKey, Algorithm: hint}, true, nil
 	}
 	return ki, false, nil
