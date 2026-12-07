@@ -1,0 +1,1 @@
+{"require": {"phpseclib/phpseclib": "^3.0", "php": ">=8"}}

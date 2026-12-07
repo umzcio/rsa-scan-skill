@@ -1,0 +1,7 @@
+[dependencies]
+ring = "0.17"
+rsa = { version = "0.9.6", features = ["sha2"] }
+serde = "1"
+
+[dependencies.openssl]
+version = "0.10.64"

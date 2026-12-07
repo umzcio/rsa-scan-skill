@@ -1,0 +1,103 @@
+package code
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"rsascan/internal/finding"
+)
+
+func loadFile(t *testing.T, dir, name, kind string) File {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return File{Rel: dir + "/" + name, Abs: filepath.Join("testdata", dir, name), Data: data, Kind: FileKind(kind)}
+}
+
+// sum is a compact description of a finding for table comparison.
+func sum(f finding.Finding) string {
+	return fmt.Sprintf("%d %s %s %d %s %s", f.Line, f.Detector, f.Algorithm, f.KeySize, f.Curve, f.Use)
+}
+
+func TestDetectConfigTable(t *testing.T) {
+	tests := []struct {
+		file, kind string
+		want       []string
+	}{
+		{"nginx.conf", "config:nginx.conf", []string{
+			"3 code.config.nginx TLS1.0 0  protocol",
+			"3 code.config.nginx TLS1.1 0  protocol",
+			"4 code.config.nginx X25519MLKEM768 0  key-exchange",
+			"4 code.config.nginx X25519 0 X25519 key-exchange",
+			"4 code.config.nginx ECDH 0 P-384 key-exchange",
+		}},
+		{"httpd.conf", "config:conf", []string{
+			"1 code.config.apache TLS1.0 0  protocol",
+			"2 code.config.apache X25519 0 X25519 key-exchange",
+			"2 code.config.apache ECDH 0 P-256 key-exchange",
+		}},
+		{"haproxy.cfg", "config:haproxy.cfg", []string{
+			"2 code.config.haproxy X25519 0 X25519 key-exchange",
+			"2 code.config.haproxy ECDH 0 P-384 key-exchange",
+			"3 code.config.haproxy TLS1.1 0  protocol",
+		}},
+		{"sshd_config", "config:sshd_config", []string{
+			"1 code.config.sshd RSA 0  signature",
+			"2 code.config.sshd EdDSA 0 Ed25519 signature",
+			"3 code.config.sshd X25519 0 X25519 key-exchange",
+			"3 code.config.sshd ECDH 0 P-256 key-exchange",
+			"3 code.config.sshd DH 2048  key-exchange",
+			"4 code.config.sshd EdDSA 0 Ed25519 signature",
+			"4 code.config.sshd RSA 0  signature",
+			"4 code.config.sshd ECDSA 0 P-384 signature",
+		}},
+		{"ssh_config", "config:ssh_config", []string{
+			"2 code.config.ssh X25519MLKEM768 0  key-exchange",
+			"2 code.config.ssh X25519 0 X25519 key-exchange",
+			"3 code.config.ssh RSA 0  signature",
+		}},
+		{"jwt.yaml", "config:yaml", []string{
+			"2 code.config.jwt RSA 0  signature",
+			"3 code.config.jwt ECDSA 0 P-384 signature",
+		}},
+		{"main.tf", "config:tf", []string{
+			"2 code.config.terraform RSA 4096  signature",
+			"6 code.config.terraform ECDSA 0 P-384 signature",
+			"11 code.config.kms RSA 2048  encryption",
+			"14 code.config.kms ECDSA 0 P-256 signature",
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.file, func(t *testing.T) {
+			got := DetectConfig(loadFile(t, "config", tc.file, tc.kind))
+			var gs []string
+			for _, g := range got {
+				gs = append(gs, sum(g))
+				if g.Surface != "code" || g.Control != "you" || g.Evidence == "" || g.Path != "config/"+tc.file {
+					t.Errorf("bad finding %+v", g)
+				}
+			}
+			if fmt.Sprint(gs) != fmt.Sprint(tc.want) {
+				t.Errorf("got\n%q\nwant\n%q", gs, tc.want)
+			}
+		})
+	}
+}
+
+func TestDetectConfigJWTInSource(t *testing.T) {
+	f := File{Rel: "a.js", Kind: "source:javascript", Data: []byte("jwt.sign(p, k, { algorithm: 'PS256' });\nconst h = {\"alg\":\"EdDSA\"}\n")}
+	got := DetectConfig(f)
+	if len(got) != 2 || got[0].Algorithm != "RSA" || got[1].Algorithm != "EdDSA" || got[0].Use != "signature" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestDetectConfigIgnoresOtherKinds(t *testing.T) {
+	if got := DetectConfig(File{Rel: "go.mod", Kind: "manifest:go", Data: []byte(`alg: "RS256"`)}); got != nil {
+		t.Fatalf("%+v", got)
+	}
+}
