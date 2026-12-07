@@ -33,7 +33,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "rules":
 		return runRules(args[1:], stdout, stderr)
-	case "scan", "report":
+	case "scan":
+		return runScan(args[1:], stderr)
+	case "report":
 		fmt.Fprintf(stderr, "rsa-scan %s: not implemented\n", args[0])
 		return 1
 	default:
