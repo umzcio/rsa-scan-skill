@@ -121,3 +121,19 @@ func TestDetectConfigTerraformDefaultsAndEd25519(t *testing.T) {
 		t.Errorf("%+v", got[0].Attrs)
 	}
 }
+
+func TestDetectConfigSSHSntrupHybrid(t *testing.T) {
+	data := []byte("KexAlgorithms sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256\n")
+	var got []string
+	for _, f := range DetectConfig(File{Rel: "sshd_config", Data: data, Kind: "config:sshd_config"}) {
+		got = append(got, sum(f)+" "+f.Attrs["setting"])
+	}
+	want := []string{
+		"1 code.config.sshd SNTRUP761X25519 0  key-exchange sntrup761x25519-sha512",
+		"1 code.config.sshd SNTRUP761X25519 0  key-exchange sntrup761x25519-sha512@openssh.com",
+		"1 code.config.sshd X25519 0 X25519 key-exchange curve25519-sha256",
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}

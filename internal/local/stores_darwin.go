@@ -173,6 +173,11 @@ func codesignIdentities(s *stores, search []string) {
 			for k, v := range c.Attrs {
 				fd.Attrs[k] = v
 			}
+		} else {
+			// Still a signing identity, but its algorithm is unknown: a gap.
+			fd.Attrs["algorithmInferred"] = "false"
+			s.cov.Skipped = append(s.cov.Skipped, finding.Skip{Path: "store:" + name + "/" + sha,
+				Reason: "unreadable", Detail: "identity certificate lookup failed"})
 		}
 		fd.Attrs["label"], fd.Attrs["sha1"] = label, sha
 		s.findings = append(s.findings, fd)

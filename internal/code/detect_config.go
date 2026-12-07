@@ -202,6 +202,8 @@ func kexFindings(mk mkFunc, detector, list string) []finding.Finding {
 			fd.Curve = "X25519"
 		case strings.HasPrefix(e, "mlkem768x25519-sha256"):
 			fd = mk(detector, "X25519MLKEM768")
+		case strings.HasPrefix(e, "sntrup761x25519-sha512"): // also the @openssh.com name
+			fd = mk(detector, "SNTRUP761X25519")
 		case strings.HasPrefix(e, "ecdh-sha2-nistp"):
 			fd = mk(detector, "ECDH")
 			fd.Curve = map[string]string{"256": "P-256", "384": "P-384", "521": "P-521"}[strings.TrimPrefix(e, "ecdh-sha2-nistp")]

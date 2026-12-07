@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"rsascan/internal/finding"
 )
 
 type fakeOut struct {
@@ -114,7 +116,7 @@ func TestDarwinParseSecurityPEMOutput(t *testing.T) {
 				t.Errorf("identity without its certificate's key: %+v", f)
 			}
 		case orphanSHA:
-			if f.Algorithm != "" || f.Attrs["label"] != orphan {
+			if f.Algorithm != "" || f.Attrs["label"] != orphan || f.Attrs["algorithmInferred"] != "false" {
 				t.Errorf("unmatched identity should have no algorithm: %+v", f)
 			}
 		default:
@@ -125,9 +127,13 @@ func TestDarwinParseSecurityPEMOutput(t *testing.T) {
 	if cov.FilesRead != 3 {
 		t.Errorf("filesRead %d, want 3 (login, roots, codesigning)", cov.FilesRead)
 	}
-	if len(cov.Skipped) != 1 || cov.Skipped[0].Path != "store:System.keychain" || cov.Skipped[0].Reason != "needs-elevation" ||
+	if len(cov.Skipped) != 2 || cov.Skipped[0].Path != "store:System.keychain" || cov.Skipped[0].Reason != "needs-elevation" ||
 		cov.Skipped[0].Detail != "security: SecKeychainSearchCopyNext: Operation not permitted" {
 		t.Errorf("skips %+v", cov.Skipped)
+	}
+	// The identity whose certificate was not found is a gap: its algorithm is unknown.
+	if want := (finding.Skip{Path: "store:codesigning/" + orphanSHA, Reason: "unreadable", Detail: "identity certificate lookup failed"}); len(cov.Skipped) < 2 || cov.Skipped[1] != want {
+		t.Errorf("lookup failure skip = %+v, want %+v", cov.Skipped, want)
 	}
 }
 
