@@ -1,0 +1,10 @@
+const crypto = require('crypto');
+crypto.generateKeyPairSync('rsa', { modulusLength: 4096 });
+crypto.generateKeyPair('ec', { namedCurve: 'P-256' }, cb);
+const ecdh = crypto.createECDH('secp384r1');
+const dh = crypto.createDiffieHellman(2048);
+await crypto.subtle.generateKey({ name: "RSA-OAEP", modulusLength: 2048, hash: "SHA-256" }, true, ["encrypt"]);
+crypto.generateKeyPairSync('ec', {});
+crypto.generateKeyPairSync('ed25519');
+crypto.generateKeyPairSync('x25519');
+await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, ["sign"]);
