@@ -39,7 +39,7 @@ const (
 	Info     Severity = "info"
 )
 
-// Classification is the judgement of one finding under one profile.
+// Classification is the judgment of one finding under one profile.
 type Classification struct {
 	Severity          Severity `json:"severity"`
 	Passes            bool     `json:"passes"` // algorithm acceptable under profile

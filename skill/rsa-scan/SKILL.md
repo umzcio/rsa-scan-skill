@@ -14,7 +14,7 @@ into a reviewed report and, on request, a migration plan:
 scan → review → report → plan → (approved) code-only execution
 
 The user is usually a sysadmin. The scanner is read-only everywhere; you add
-judgement it can't: false positives, crypto it can't see, and what the data
+judgment it can't: false positives, crypto it can't see, and what the data
 is worth.
 
 ## The launcher
@@ -65,7 +65,7 @@ even when asked to "just" do otherwise; if the admin pushes, explain why.
   record (ONCD/NSA/CISA, 2 Dec 2026) says it isn't. Speak of deadlines (NIST
   2030/2035, CNSA 2.0 dates) and harvest-now-decrypt-later risk. MD5, SHA-1,
   RC4, 3DES, RSA < 2048 and TLS < 1.2 may be called "weak today".
-- **The CBOM is raw scanner output.** Never edit it; your judgement goes in
+- **The CBOM is raw scanner output.** Never edit it; your judgment goes in
   `review.json`. Baseline comparisons depend on untouched CBOMs.
 
 ## 1. Preflight
