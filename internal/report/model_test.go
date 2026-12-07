@@ -439,3 +439,24 @@ func TestLifetimeRaisesNonCriticalKeyExchange(t *testing.T) {
 		t.Errorf("raised = %s, want high", got)
 	}
 }
+
+// TestBaselineUnreadableRootNotFixed: when the code root itself could not be
+// read (skip path "."), no code finding counts as fixed; a codesigning
+// identity whose certificate lookup failed is not fixed either.
+func TestBaselineUnreadableRootNotFixed(t *testing.T) {
+	sign := finding.Finding{Surface: "local", Path: "store:codesigning", Algorithm: "RSA", KeySize: 2048,
+		Use: "signature", Control: "you", Detector: "local.keychain.codesign", Evidence: "code-signing identity: X",
+		Attrs: map[string]string{"sha1": "ABC123"}}
+	base := scanOf(rsaSig2, sign)
+	base.Scope = []string{"code:/srv/app", "local"}
+	cur := scanOf()
+	cur.Scope = []string{"code:/srv/app", "local"}
+	cur.Coverage = finding.Coverage{TargetsOK: []string{}, Skipped: []finding.Skip{
+		{Path: ".", Reason: "unreadable"},
+		{Path: "store:codesigning/ABC123", Reason: "unreadable"},
+	}}
+	m := build(t, cur, rules.General, nil, &base)
+	if len(m.Fixed) != 0 || len(m.NotRescanned) != 2 {
+		t.Fatalf("fixed=%d notRescanned=%d, want 0 and 2", len(m.Fixed), len(m.NotRescanned))
+	}
+}

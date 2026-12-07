@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -177,10 +178,12 @@ const outputMode = 0o600
 // writePrivate writes b to path with outputMode, also narrowing the mode of a
 // file it replaces.
 func writePrivate(path string, b []byte) error {
-	if err := os.WriteFile(path, b, outputMode); err != nil {
+	// Narrow an existing file's mode before writing, so the new contents are
+	// never readable under the old, wider mode.
+	if err := os.Chmod(path, outputMode); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return os.Chmod(path, outputMode)
+	return os.WriteFile(path, b, outputMode)
 }
 
 // writeOutput writes b to path. Without force it never replaces an existing

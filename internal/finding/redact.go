@@ -8,8 +8,11 @@ import (
 const maxEvidenceRunes = 200
 
 var (
-	pemRe    = regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)`)
-	secretRe = regexp.MustCompile(`(?i)([A-Za-z0-9_]*(?:password|passwd|pwd|secret|api[_-]?key|token)[A-Za-z0-9_]*)(["']?\s*[:=]\s*)("[^"\n]*"?|'[^'\n]*'?|[^\s"',;]+)`)
+	pemRe = regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)`)
+	// pemTailRe catches the end of a key whose BEGIN armor is on an earlier
+	// line: everything from the line start through the END armor goes.
+	pemTailRe = regexp.MustCompile(`(?m)^.*-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----`)
+	secretRe  = regexp.MustCompile(`(?i)([A-Za-z0-9_]*(?:password|passwd|pwd|secret|api[_-]?key|token)[A-Za-z0-9_]*)(["']?\s*[:=]\s*)("[^"\n]*"?|'[^'\n]*'?|[^\s"',;]+)`)
 	// jwkRe matches the private members of a JSON Web Key (RFC 7518 §6.2.2,
 	// §6.3.2, §6.4.1), quoted or as bare JavaScript object keys.
 	jwkRe = regexp.MustCompile(`(["']?\b(?:d|p|q|dp|dq|qi|k)["']?\s*:\s*)("[^"\n]*"?|'[^'\n]*'?)`)
@@ -33,6 +36,7 @@ func Redact(s string) string {
 func RedactUncapped(s string) string {
 	s = strings.ToValidUTF8(s, "�")
 	s = pemRe.ReplaceAllString(s, "[REDACTED-KEY]")
+	s = pemTailRe.ReplaceAllString(s, "[REDACTED-KEY]")
 	s = secretRe.ReplaceAllStringFunc(s, func(m string) string {
 		sm := secretRe.FindStringSubmatch(m)
 		return sm[1] + sm[2] + redactValue(sm[3])

@@ -257,6 +257,14 @@ func rescanned(cur, base finding.Scan) func(finding.Finding) bool {
 			if f.Path == p || strings.HasPrefix(f.Path, strings.TrimSuffix(p, "/")+"/") {
 				return false
 			}
+			// "." is an unreadable code root: nothing under it was seen.
+			if f.Surface == "code" && p == "." {
+				return false
+			}
+			// A store item skipped on its own (e.g. store:codesigning/<sha1>).
+			if sha := f.Attrs["sha1"]; sha != "" && p == f.Path+"/"+sha {
+				return false
+			}
 		}
 		return true
 	}

@@ -177,8 +177,8 @@ func TestIDFieldsDoNotRunTogether(t *testing.T) {
 	}
 }
 
-// TestIDDuplicatesTieBreakOnFingerprint: duplicates on the same line (or with
-// no line) are ordered by fingerprint, then evidence, never by input order.
+// TestIDDuplicatesTieBreakOnFingerprint: keys with matching evidence but
+// different fingerprints get distinct base IDs, never ones set by input order.
 func TestIDDuplicatesTieBreakOnFingerprint(t *testing.T) {
 	mk := func(fp string) Finding {
 		f := base("store:login", "ssh public key", 0)
@@ -202,7 +202,44 @@ func TestIDDuplicatesTieBreakOnFingerprint(t *testing.T) {
 			t.Errorf("%s: %s vs %s", fp, id, mb[fp])
 		}
 	}
-	if !strings.HasSuffix(ma["SHA256:c"], "-3") || strings.Contains(ma["SHA256:a"], "-") {
-		t.Errorf("order: %v", ma)
+	for fp, id := range ma {
+		if strings.Contains(id, "-") {
+			t.Errorf("%s: distinct keys need no suffix, got %s", fp, id)
+		}
+	}
+}
+
+// TestIDKeyIdentityNotPosition: two same-type SSH keys in one file keep their
+// IDs when a third key (whatever its fingerprint) is added above them.
+func TestIDKeyIdentityNotPosition(t *testing.T) {
+	mk := func(fp string, line int) Finding {
+		f := base(".ssh/authorized_keys", "ssh-ed25519 [REDACTED]", line)
+		f.Attrs = map[string]string{"fingerprint": fp}
+		return f
+	}
+	before := []Finding{mk("SHA256:m", 1), mk("SHA256:z", 2)}
+	after := []Finding{mk("SHA256:a", 1), mk("SHA256:m", 2), mk("SHA256:z", 3)}
+	AssignIDs(before)
+	AssignIDs(after)
+	if before[0].ID != after[1].ID || before[1].ID != after[2].ID {
+		t.Fatalf("IDs moved: before=%s,%s after=%s,%s", before[0].ID, before[1].ID, after[1].ID, after[2].ID)
+	}
+	plain := base("a.py", "x", 1)
+	withEmpty := plain
+	withEmpty.Attrs = map[string]string{"fingerprint": ""}
+	fs := []Finding{plain, withEmpty}
+	AssignIDs(fs[:1])
+	AssignIDs(fs[1:])
+	if fs[0].ID != fs[1].ID {
+		t.Fatal("an empty fingerprint must not change the ID")
+	}
+}
+
+// TestRedactOrphanPEMTail: a line holding only the end of a key (END armor,
+// no BEGIN) loses everything up to and including the armor.
+func TestRedactOrphanPEMTail(t *testing.T) {
+	got := Redact(`  "Zm9vYmFyYmF6cXV4\n-----END RSA PRIVATE KEY-----" + rest`)
+	if strings.Contains(got, "Zm9vYmFy") || !strings.Contains(got, "[REDACTED-KEY]") || !strings.Contains(got, "rest") {
+		t.Fatalf("got %q", got)
 	}
 }
