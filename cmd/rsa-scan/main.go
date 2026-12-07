@@ -36,8 +36,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "scan":
 		return runScan(args[1:], stderr)
 	case "report":
-		fmt.Fprintf(stderr, "rsa-scan %s: not implemented\n", args[0])
-		return 1
+		return runReport(args[1:], stderr)
 	default:
 		fmt.Fprintf(stderr, "rsa-scan: unknown subcommand %q\n%s", args[0], usage)
 		return 2

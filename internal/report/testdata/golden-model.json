@@ -1,0 +1,247 @@
+{
+  "scan": {
+    "scannerVersion": "test",
+    "rulesVersion": "1",
+    "profile": "cnsa2",
+    "host": "build-01",
+    "os": "linux",
+    "arch": "amd64",
+    "startedAt": "2026-12-06T09:00:00Z",
+    "finishedAt": "2026-12-06T09:00:42Z",
+    "scope": [
+      "code:/srv/app",
+      "local",
+      "live:a.example:443"
+    ],
+    "findings": null,
+    "coverage": {
+      "filesRead": 120,
+      "skipped": [
+        {
+          "path": "/etc/ssl/private",
+          "reason": "needs-elevation"
+        },
+        {
+          "path": "node_modules",
+          "reason": "excluded-dir"
+        }
+      ],
+      "targetsOK": [
+        "a.example:443"
+      ]
+    }
+  },
+  "profile": "cnsa2",
+  "rulesVersion": "2026.12.1",
+  "sources": [
+    {
+      "id": "nist-ir-8547",
+      "title": "NIST IR 8547, Transition to Post-Quantum Cryptography Standards (final)",
+      "publisher": "NIST",
+      "date": "2026-10-27",
+      "url": "https://doi.org/10.6028/NIST.IR.8547",
+      "retrieved": "primary"
+    },
+    {
+      "id": "nsa-cnsa2-algorithms",
+      "title": "Announcing the Commercial National Security Algorithm Suite 2.0",
+      "publisher": "NSA",
+      "date": "2022-09-07",
+      "url": "https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF",
+      "retrieved": "secondary",
+      "note": "Primary PDF refused automated fetch (HTTP 403); content taken from secondary sources listed in docs/rules-sources.md."
+    },
+    {
+      "id": "nsa-cnsa2-faq",
+      "title": "The Commercial National Security Algorithm Suite 2.0 and Quantum Computing FAQ (v2.1)",
+      "publisher": "NSA",
+      "date": "2024-12",
+      "url": "https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF",
+      "retrieved": "secondary",
+      "note": "Primary PDF refused automated fetch (HTTP 403); per-category dates taken from secondary sources listed in docs/rules-sources.md."
+    }
+  ],
+  "procurementNote": "From 1 January 2027, new acquisitions for national security systems must support CNSA 2.0 algorithms unless an exception is noted. This applies to purchases, which a scan cannot see, so it is a procurement note and not a deadline counted against findings.",
+  "rows": [
+    {
+      "id": "313331464795dbc2",
+      "surface": "live",
+      "path": "a.example:443",
+      "algorithm": "RSA",
+      "keySize": 2048,
+      "use": "key-exchange",
+      "control": "you",
+      "detector": "live.tls.kex",
+      "evidence": "kex",
+      "severity": "critical",
+      "passes": false,
+      "quantumVulnerable": true,
+      "weakToday": false,
+      "failsBy": [
+        2033
+      ],
+      "cnsaCategory": "web",
+      "replacement": "ML-KEM-1024, or hybrid SecP384r1MLKEM1024 in TLS 1.3",
+      "sources": [
+        "nist-ir-8547",
+        "nsa-cnsa2-algorithms",
+        "nsa-cnsa2-faq"
+      ],
+      "note": "",
+      "review": {
+        "status": ""
+      },
+      "delta": "new"
+    },
+    {
+      "id": "30b57b2351d76be4",
+      "surface": "code",
+      "path": "src/b.py",
+      "line": 3,
+      "algorithm": "RSA",
+      "keySize": 2048,
+      "use": "signature",
+      "control": "you",
+      "detector": "code.python.rsa-generate",
+      "evidence": "rsa.generate_private_key",
+      "severity": "medium",
+      "passes": false,
+      "quantumVulnerable": true,
+      "weakToday": false,
+      "failsBy": [
+        2033
+      ],
+      "cnsaCategory": "other",
+      "replacement": "ML-DSA-87; LMS or XMSS for software and firmware signing",
+      "sources": [
+        "nist-ir-8547",
+        "nsa-cnsa2-algorithms",
+        "nsa-cnsa2-faq"
+      ],
+      "note": "",
+      "review": {
+        "status": "confirmed",
+        "note": "Signing key for release artifacts"
+      },
+      "delta": "unchanged"
+    },
+    {
+      "id": "e8f52595b0568a20",
+      "surface": "live",
+      "path": "a.example:443",
+      "algorithm": "X25519MLKEM768",
+      "use": "key-exchange",
+      "control": "you",
+      "detector": "live.tls.pq",
+      "evidence": "pq",
+      "severity": "medium",
+      "passes": false,
+      "quantumVulnerable": false,
+      "weakToday": false,
+      "failsBy": [
+        2033
+      ],
+      "cnsaCategory": "web",
+      "replacement": "Hybrid SecP384r1MLKEM1024 in TLS 1.3, or ML-KEM-1024",
+      "sources": [
+        "nist-ir-8547",
+        "nsa-cnsa2-algorithms",
+        "nsa-cnsa2-faq"
+      ],
+      "note": "",
+      "review": {
+        "status": ""
+      },
+      "delta": "new"
+    },
+    {
+      "id": "8df112c562d46dc5",
+      "surface": "local",
+      "path": "store:roots",
+      "algorithm": "RSA",
+      "keySize": 2048,
+      "use": "certificate",
+      "control": "vendor",
+      "detector": "local.truststore",
+      "evidence": "root",
+      "severity": "info",
+      "passes": false,
+      "quantumVulnerable": true,
+      "weakToday": false,
+      "failsBy": [
+        2033
+      ],
+      "cnsaCategory": "os",
+      "replacement": "ML-DSA-87; LMS or XMSS for software and firmware signing",
+      "sources": [
+        "nist-ir-8547",
+        "nsa-cnsa2-algorithms",
+        "nsa-cnsa2-faq"
+      ],
+      "note": "",
+      "review": {
+        "status": ""
+      },
+      "delta": "new"
+    }
+  ],
+  "falsePositives": [
+    {
+      "id": "6e6af2fb2ef5ed27",
+      "surface": "code",
+      "path": "src/c.py",
+      "algorithm": "MD5",
+      "use": "signature",
+      "control": "you",
+      "detector": "code.python.md5",
+      "evidence": "hashlib.md5",
+      "severity": "high",
+      "passes": false,
+      "quantumVulnerable": false,
+      "weakToday": true,
+      "failsBy": [
+        2033
+      ],
+      "cnsaCategory": "other",
+      "replacement": "SHA-384 or SHA-512",
+      "sources": [
+        "nist-ir-8547",
+        "nsa-cnsa2-algorithms",
+        "nsa-cnsa2-faq"
+      ],
+      "note": "",
+      "review": {
+        "status": "false-positive",
+        "reason": "Checksum only"
+      },
+      "delta": "new"
+    }
+  ],
+  "fixed": [
+    {
+      "id": "971aaeea5bef1dbc",
+      "surface": "code",
+      "path": "src/a.py",
+      "line": 9,
+      "algorithm": "RSA",
+      "keySize": 2048,
+      "use": "signature",
+      "control": "you",
+      "detector": "code.python.rsa-generate",
+      "evidence": "rsa.generate_private_key"
+    }
+  ],
+  "counts": {
+    "critical": 1,
+    "high": 0,
+    "info": 1,
+    "low": 0,
+    "medium": 2
+  },
+  "failsBy": {
+    "2033": 4
+  },
+  "vendorCount": 1,
+  "hasBaseline": true,
+  "generatedAt": "2026-12-06T09:00:42Z"
+}

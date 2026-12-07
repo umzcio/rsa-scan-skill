@@ -78,13 +78,6 @@ func TestUnknownSubcommand(t *testing.T) {
 	}
 }
 
-func TestReportStub(t *testing.T) {
-	_, errs, code := goRun(t, "report")
-	if code != 1 || !strings.Contains(errs, "not implemented") {
-		t.Errorf("code=%d stderr=%q", code, errs)
-	}
-}
-
 func TestScanCmdCode(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "x.json")
 	_, errs, code := goRun(t, "scan", "--code", "testdata/repo", "-o", out)
