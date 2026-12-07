@@ -199,6 +199,7 @@ table { border-collapse: collapse; width: 100%; }
 .tag.pass { color: var(--good); }
 .tag.new { color: var(--accent); }
 .tag.interim { color: var(--med); }
+.tag.inv { color: var(--ink-2); }
 .muted { color: var(--ink-3); }
 .rev-confirmed { color: var(--good); font-weight: 600; }
 .group-head td { padding: 0; border-bottom: 1px solid var(--rule); background: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface-2) 6px 12px); }
@@ -506,6 +507,9 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
   function safeURL(u) { return typeof u === 'string' && /^https:\/\/[^\s]+$/i.test(u) ? u : ''; }
   function years(r) { return Array.isArray(r.failsBy) ? r.failsBy.filter(function (y) { return typeof y === 'number'; }) : []; }
   function isVendor(r) { return r.control === 'vendor' || r.control === 'ca'; }
+  // No algorithm (a dependency, an encrypted key, an identity whose
+  // certificate was not found): inventory only, not counted to migrate.
+  function algUnknown(r) { return !str(r.algorithm) && !r.passes && !r.weakToday; }
   function location(r) { return str(r.path) + (r.line ? ':' + r.line : ''); }
   function algText(r) {
     var a = str(r.algorithm) || 'Unknown algorithm';
@@ -654,7 +658,9 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
   }
   (function lede() {
     var box = $('lede');
-    var need = mine.filter(function (it) { return !it.r.passes; }).length;
+    var need = mine.filter(function (it) {
+      return !it.r.passes && !algUnknown(it.r);
+    }).length;
     if (mine.length === 0) {
       var z = el('div', 'zero');
       var left = el('div');
@@ -826,6 +832,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     var what = el('div', 'what', findingText(r));
     if (r.weakToday) put(what, el('span', 'tag weak', 'Weak today'));
     if (r.passes) put(what, el('span', 'tag pass', 'Passes'));
+    if (algUnknown(r)) put(what, el('span', 'tag inv', 'Inventory only'));
     if (cnsa && r.note) { var t = el('span', 'tag interim', 'Interim'); t.setAttribute('title', str(r.note)); put(what, t); }
     if (r.delta === 'new' && it.kind === 'row') put(what, el('span', 'tag new', 'New'));
     put(td, what);
@@ -1015,6 +1022,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
       out.push('A cryptographically relevant quantum computer could forge signatures or impersonate keys of this type. That risk starts when such a computer exists, so long-lived keys (certificate authorities, code and firmware signing) need the earliest migration.');
     }
     if (r.passes && !r.quantumVulnerable && !r.weakToday) out.push('This passes the ' + PROFILE_LABEL + ' profile. It is listed to complete the inventory.');
+    else if (algUnknown(r)) out.push('Inventory only: the algorithm is unknown (for example a dependency, an encrypted key or an identity whose certificate could not be read), so it is not counted as a finding to migrate. Check what it uses.');
     else if (!r.passes && !r.quantumVulnerable && !r.weakToday) out.push('This does not pass the ' + PROFILE_LABEL + ' profile.');
     if (isVendor(r)) out.push('Controlled by ' + (r.control === 'ca' ? 'the certificate authority' : 'the vendor') + ': the fix arrives as an update or a reissued certificate rather than a change you make.');
     return out;
@@ -1041,7 +1049,7 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     var fails = it.years.length ? it.years.join(', ') : 'No deadline';
     var pairs = [
       ['Severity', own(SEV_LABEL, it.sev)],
-      ['Passes', yesNo(!!r.passes, false)],
+      ['Passes', algUnknown(r) ? el('span', '', 'Inventory only, algorithm unknown') : yesNo(!!r.passes, false)],
       ['Quantum-vulnerable', yesNo(!!r.quantumVulnerable, true)],
       ['Weak today', yesNo(!!r.weakToday, true)],
       ['Fails by', fails]

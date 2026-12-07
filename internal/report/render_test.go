@@ -259,3 +259,19 @@ func TestTemplateHasScriptFallback(t *testing.T) {
 		t.Error("template.html lacks the visible no-script fallback the app hides")
 	}
 }
+
+// TestTemplateAlgorithmUnknownIsInventoryOnly: rows with no algorithm
+// (dependencies, encrypted keys, identities whose certificate was not found)
+// are not counted "to migrate" and are not described as failing the profile.
+func TestTemplateAlgorithmUnknownIsInventoryOnly(t *testing.T) {
+	for _, want := range []string{
+		"function algUnknown(r)",
+		"return !it.r.passes && !algUnknown(it.r);",
+		"Inventory only: the algorithm is unknown",
+		"'Inventory only'",
+	} {
+		if !strings.Contains(templateHTML, want) {
+			t.Errorf("template lacks %q", want)
+		}
+	}
+}

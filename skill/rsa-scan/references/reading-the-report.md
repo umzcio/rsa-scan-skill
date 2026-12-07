@@ -33,7 +33,7 @@ for r in m["rows"][:n]:
     rv = r["review"].get("status") or ""
     print(f'{r["id"]}  {r["severity"]:8} {r["surface"]:5} {loc}  {r["algorithm"]} {size} {r["use"]} [{r["control"]}] {r["detector"]} {rv} | {r["evidence"][:100]}')
 delta = collections.Counter(r.get("delta") or "-" for r in m["rows"])
-print("false positives:", len(m["falsePositives"]), "| since baseline:", f'fixed {len(m["fixed"] or [])}, new {delta["new"]}, unchanged {delta["unchanged"]}' if m["hasBaseline"] else "n/a")
+print("false positives:", len(m["falsePositives"]), "| since baseline:", f'fixed {len(m["fixed"] or [])}, not rescanned {len(m.get("notRescanned") or [])}, new {delta["new"]}, unchanged {delta["unchanged"]}' if m["hasBaseline"] else "n/a")
 cov = m["scan"]["coverage"]
 by = collections.defaultdict(list)
 for s in cov["skipped"]:
@@ -58,7 +58,12 @@ Row fields: `id` (stable finding ID, the key in `review.json`), `surface`
 `keySize`, `curve`, `use`, `control` (you/vendor/ca), `detector`, `evidence`
 (already redacted), `attrs` (certificate subject, issuer, notAfter, …),
 `severity`, `failsBy`, `replacement`, `note`, `cnsaCategory`, `review`, and
-`delta` (new/unchanged, with a baseline).
+`delta` (new/unchanged, with a baseline). A row with an empty `algorithm`
+(a dependency, an encrypted key, a code-signing identity whose certificate
+could not be read) is inventory only: the report does not count it "to
+migrate". With a baseline, `fixed` lists findings gone from places this scan
+looked at again; `notRescanned` lists those from places it did not cover
+(another root, surface or target, or a skipped path), which are not progress.
 
 ## Coverage: what was not looked at
 
@@ -70,7 +75,7 @@ was skipped. Reasons are a closed set:
 | `needs-elevation` | Permission denied (e.g. `/etc/ssh` host keys, System keychain, LocalMachine store) | Give the elevated command (SKILL.md step 2). |
 | `encrypted` | Encrypted key or PKCS#12; algorithm from the header only | Size unknown; fine for inventory. Don't ask for the passphrase. |
 | `unreadable` | Other read error | Name the paths. |
-| `excluded-dir` | `node_modules`, `vendor`, build output… skipped by default | Offer `--include-vendored` if dependencies' own crypto matters. |
+| `excluded-dir` | `node_modules`, `vendor`, build output… skipped by default; local directories below the depth limit (detail "depth limit") | Offer `--include-vendored` if dependencies' own crypto matters; for depth-limited local directories, offer `--local-path <dir>`. |
 | `type-not-claimed`, `binary`, `too-large`, `symlink` | Not a file type the scanner reads | Usually fine; mention counts only. |
 | `malformed` | Looked like key/cert material but didn't parse | Name the paths. |
 | `unreachable`, `refused`, `timeout` | Live target not scanned | Check the host name/port, or that it's up. |
