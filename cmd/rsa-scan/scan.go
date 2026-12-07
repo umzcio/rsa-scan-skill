@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -19,7 +20,7 @@ import (
 	"rsascan/internal/rules"
 )
 
-const scanUsage = "usage: rsa-scan scan [--code <path>...] [--local] [--local-path <path>...] [--live <host[:port]>...] [--targets <file>] [--profile general|cnsa2] [--include-vendored] [-o <file>]\n" +
+const scanUsage = "usage: rsa-scan scan [--code <path>...] [--local] [--local-path <path>...] [--live <host[:port]>...] [--targets <file>] [--profile general|cnsa2] [--include-vendored] [-o <file>] [--force]\n" +
 	"  give at least one of --code, --local, --local-path, --live or --targets\n"
 
 // multiFlag collects a repeatable string flag.
@@ -42,6 +43,7 @@ func runScan(args []string, stderr io.Writer) int {
 	profile := fs.String("profile", "general", "rules profile: general or cnsa2")
 	vendored := fs.Bool("include-vendored", false, "also scan vendored and dependency directories")
 	out := fs.String("o", "", "output CBOM path (default ./rsa-scan-output/<date>/inventory.cbom.json)")
+	force := fs.Bool("force", false, "overwrite the output file if it exists")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -82,10 +84,20 @@ func runScan(args []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "rsa-scan scan: %v\n", err)
 		return 1
 	}
+	started := time.Now().UTC()
+	path := *out
+	if path == "" {
+		path = filepath.Join("rsa-scan-output", started.Local().Format("2006-01-02"), "inventory.cbom.json")
+	}
+	// Refuse before scanning: an earlier CBOM is often the baseline for this one.
+	if _, err := os.Lstat(path); err == nil && !*force {
+		fmt.Fprintf(stderr, "rsa-scan scan: %v\n", errOutputExists(path))
+		return 1
+	}
 	host, _ := os.Hostname()
 	scan := finding.Scan{
 		ScannerVersion: Version, RulesVersion: r.Version, Profile: string(p), Host: host,
-		OS: runtime.GOOS, Arch: runtime.GOARCH, StartedAt: time.Now().UTC(),
+		OS: runtime.GOOS, Arch: runtime.GOARCH, StartedAt: started,
 		Scope:    []string{},
 		Findings: []finding.Finding{},
 		Coverage: finding.Coverage{Skipped: []finding.Skip{}, TargetsOK: []string{}},
@@ -138,14 +150,10 @@ func runScan(args []string, stderr io.Writer) int {
 	finding.AssignIDs(scan.Findings)
 	scan.FinishedAt = time.Now().UTC()
 
-	path := *out
-	if path == "" {
-		path = filepath.Join("rsa-scan-output", scan.StartedAt.Local().Format("2006-01-02"), "inventory.cbom.json")
-	}
 	b, err := cbom.Marshal(scan)
 	if err == nil {
 		if err = os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
-			err = os.WriteFile(path, b, 0o644)
+			err = writeOutput(path, b, *force)
 		}
 	}
 	if err != nil {
@@ -155,6 +163,30 @@ func runScan(args []string, stderr io.Writer) int {
 	fmt.Fprintf(stderr, "%d findings · %d files read · %d skipped → %s\n",
 		len(scan.Findings), scan.Coverage.FilesRead, len(scan.Coverage.Skipped), path)
 	return 0
+}
+
+func errOutputExists(path string) error {
+	return fmt.Errorf("output exists: %s (use --force to overwrite)", path)
+}
+
+// writeOutput writes b to path. Without force it never replaces an existing
+// file, even one created while the scan ran.
+func writeOutput(path string, b []byte, force bool) error {
+	if force {
+		return os.WriteFile(path, b, 0o644)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return errOutputExists(path)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func readTargetsFile(path string) ([]live.Target, error) {

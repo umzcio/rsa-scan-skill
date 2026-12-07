@@ -24,4 +24,8 @@ if [ ! -f "$bin" ]; then
   echo "rsa-scan binary not found for $os/$arch; run scripts/build.sh in the rsa-scan-skill repo" >&2
   exit 3
 fi
+if [ ! -x "$bin" ] && ! chmod +x "$bin" 2>/dev/null; then
+  echo "rsa-scan binary $bin is not executable and chmod +x failed; fix its permissions or run scripts/build.sh in the rsa-scan-skill repo" >&2
+  exit 3
+fi
 exec "$bin" "$@"

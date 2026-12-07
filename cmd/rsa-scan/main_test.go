@@ -412,3 +412,50 @@ func TestScanCmdLiveScopeSameAddrTwoProtos(t *testing.T) {
 		t.Fatalf("err=%v scope=%v", err, s.Scope)
 	}
 }
+
+func TestScanCmdRefusesToOverwrite(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "inventory.cbom.json")
+	if err := os.WriteFile(out, []byte("baseline"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, errs, code := goRun(t, "scan", "--code", "testdata/repo", "-o", out)
+	if code != 1 || !strings.Contains(errs, "output exists: "+out+" (use --force to overwrite)") {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	if b, _ := os.ReadFile(out); string(b) != "baseline" {
+		t.Fatalf("existing output was changed: %q", b)
+	}
+
+	_, errs, code = goRun(t, "scan", "--code", "testdata/repo", "--force", "-o", out)
+	if code != 0 {
+		t.Fatalf("--force: code=%d stderr=%q", code, errs)
+	}
+	if s := readScan(t, out); len(s.Findings) < 1 {
+		t.Fatalf("--force did not write a scan: %+v", s)
+	}
+}
+
+func TestScanCmdDefaultOutputPathRefusesToOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	src, _ := filepath.Abs("testdata/repo")
+	run := func() (string, int) {
+		cmd := exec.Command(testBin, "scan", "--code", src)
+		cmd.Dir = dir
+		var errb strings.Builder
+		cmd.Stderr = &errb
+		err := cmd.Run()
+		if ee, ok := err.(*exec.ExitError); ok {
+			return errb.String(), ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return errb.String(), 0
+	}
+	if errs, code := run(); code != 0 {
+		t.Fatalf("first scan: code=%d stderr=%q", code, errs)
+	}
+	errs, code := run()
+	if code != 1 || !strings.Contains(errs, "output exists: ") || !strings.Contains(errs, "inventory.cbom.json (use --force to overwrite)") {
+		t.Fatalf("second scan: code=%d stderr=%q", code, errs)
+	}
+}

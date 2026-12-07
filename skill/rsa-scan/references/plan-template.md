@@ -57,6 +57,8 @@ these systems, and what this plan changes first.>
 1. Code items run on branch `pqc/<YYYY-MM-DD>`, one small commit each, tests
    before and after; the branch is not pushed.
 2. Runbook items are written to `runbooks/` for the admin to run.
-3. Rescan with the same command and render the report with
+3. Rescan with the same command, changing only `-o` to a fresh folder
+   `rsa-scan-output/<YYYY-MM-DD>-<HHMM>/` (never this scan's folder: its CBOM
+   is the baseline), and render the report with
    `--baseline <this scan's CBOM>` to show what was fixed.
 ```

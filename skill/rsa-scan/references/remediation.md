@@ -33,9 +33,10 @@ weakens security is worse than a late one.
    alongside the old ones and switch verifiers before signers.
 4. **`TODO(pqc)` where the stack can't do it yet.** When the language,
    library or a peer has no PQ option, leave the code working and add a
-   comment at the finding's line: `// TODO(pqc): <what to switch to> when
-   <library/version> supports it (rsa-scan <finding id>)`. That is a valid,
-   complete outcome for the item.
+   comment at the finding's line, in the file's own comment syntax (`//` in
+   Go/JS/Java/C, `#` in Python, nginx, sshd, HAProxy, Terraform and YAML):
+   `TODO(pqc): <what to switch to> when <library/version> supports it
+   (rsa-scan <finding id>)`. That is a valid, complete outcome for the item.
 5. **Never weaken tests or TLS verification.** Don't skip, delete or loosen
    tests to get green. Don't set `InsecureSkipVerify`, `verify=False`,
    `rejectUnauthorized: false`, `-k`, or lower minimum TLS versions. If a test

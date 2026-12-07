@@ -1,6 +1,6 @@
 ---
 name: rsa-scan
-description: Inventories quantum-vulnerable public-key cryptography (RSA, ECDSA, ECDH, EdDSA, X25519, DH, DSA) across source code, the local machine's keys and certificate stores, and named live TLS/SSH hosts, then writes a CycloneDX CBOM, renders an offline HTML report ranked by NIST IR 8547 or CNSA 2.0 deadlines, and drafts a reviewed post-quantum migration plan. Use this whenever the user wants a quantum-vulnerable crypto inventory, an RSA or ECC scan, post-quantum (PQC) readiness, CNSA 2.0 or NIST IR 8547 compliance, a response to the NSA PQC advisory, a CBOM, or "harvest now, decrypt later" exposure, or asks to scan code, servers or a machine for RSA — even if they never say "rsa-scan". Not for general vulnerability or port scanning, or for implementing cryptography.
+description: Inventories quantum-vulnerable crypto (RSA, ECC, DH) in code, on this machine and on named TLS/SSH hosts; writes a CBOM, an offline report against NIST IR 8547 or CNSA 2.0 deadlines, and a post-quantum migration plan. Use for a quantum-vulnerable crypto inventory, RSA/ECC scan, post-quantum readiness, CNSA 2.0, NIST IR 8547, the NSA PQC advisory, a CBOM or harvest-now-decrypt-later risk, or to scan code, servers or a machine for RSA. Not for vulnerability/port scanning or implementing crypto.
 ---
 
 # rsa-scan
@@ -28,11 +28,18 @@ OS/arch from `<skill dir>/bin/` and passes all arguments through:
   `run.sh rules` prints the rules, deadlines and sources; `run.sh version`.
 - `scan -h` and `report -h` list the flags. Exit 0 is success, 1 a failure,
   2 a usage error (the message says which).
-- Exit 3 means no binary for this OS/arch. Tell the admin; if the skill lives
+- `scan` refuses to overwrite an existing CBOM ("output exists: <path> (use
+  --force to overwrite)"), because an earlier CBOM is often a baseline. Pick a
+  new folder instead; use `--force` only when the admin asks to replace that
+  exact file.
+- Exit 3 means no usable binary for this OS/arch (missing, or not executable
+  and `chmod +x` failed; the message says which). Tell the admin; if the skill lives
   inside the rsa-scan-skill repo and `go` is installed, offer to run that
   repo's `scripts/build.sh` (it builds all six targets into `bin/`).
 - On Windows run it from Git Bash, or call
-  `<skill dir>\bin\rsa-scan-windows-<amd64|arm64>.exe` directly.
+  `<skill dir>\bin\rsa-scan-windows-<arch>.exe` directly, where `<arch>` comes
+  from `$env:PROCESSOR_ARCHITECTURE` (PowerShell) or `%PROCESSOR_ARCHITECTURE%`
+  (cmd): `AMD64` → `amd64`, `ARM64` → `arm64`.
 
 ## Ground rules
 
@@ -67,14 +74,16 @@ even when asked to "just" do otherwise; if the admin pushes, explain why.
 2. Ask, in one message, what is needed to build the command:
    - **Code:** which project directories (absolute paths).
    - **Local:** scan this machine? Any extra key/cert paths (`--local-path`)?
-   - **Live:** which hosts, as `host`, `host:port`, `tls://host` or
-     `ssh://host` (default ports 443 and 22), or a `--targets` file with one
-     per line.
+   - **Live:** which hosts, or a `--targets` file with one per line. A bare
+     `host` means TLS on 443; use `ssh://host` (or `host:22`) for SSH, and
+     `host:port` or `tls://host:port` for other TLS ports.
    - **Profile**, asked once: "Are any of these national security systems, or
      bound by CNSA 2.0?" Yes → `--profile cnsa2`; no or unsure → `general`.
      Don't ask again later; the report can be re-rendered under the other
      profile if that changes.
-   - **Output folder**, default `./rsa-scan-output/<YYYY-MM-DD>/`. Keep a
+   - **Output folder**, default `./rsa-scan-output/<YYYY-MM-DD>/`; if that
+     already holds an `inventory.cbom.json` (an earlier scan today), use
+     `./rsa-scan-output/<YYYY-MM-DD>-<HHMM>/` instead. Keep a
      folder named `rsa-scan-output` when it sits inside a scanned repo: the
      code scanner always skips that name, so later rescans don't scan their
      own reports. If it is inside a git repo, suggest gitignoring it.
@@ -117,7 +126,8 @@ exact same full command, filled in (every surface, same flags), elevated, writin
   switch HOME to root's. If sudo can't prompt for a password there, they run
   it in a separate terminal.
 - Windows: "Open an elevated terminal (Run as administrator) and run
-  `<skill dir>\bin\rsa-scan-windows-<arch>.exe scan <same flags> -o <output dir>\inventory-elevated.cbom.json`."
+  `<skill dir>\bin\rsa-scan-windows-<arch>.exe scan <same flags> -o <output dir>\inventory-elevated.cbom.json`"
+  (fill in `<arch>` as under "The launcher").
 
 When they say it's done, check the file exists, then use
 `inventory-elevated.cbom.json` instead of `inventory.cbom.json` for every
@@ -201,16 +211,25 @@ Offer a plan; write it only if the admin wants one.
 
 ## After changes: rescan
 
-Rerun the saved command from `scan-command.txt` with `-o` pointing into a new
-dated folder (and elevated again, if the baseline was the elevated CBOM),
-then render the report with the previous CBOM as baseline. Keep the same
-`--code` roots: code finding IDs are relative to the root, so a different
-root makes every finding look fixed and new again.
+Rescans go to a fresh folder, `rsa-scan-output/<YYYY-MM-DD>-<HHMM>/`
+(the current time; check it doesn't exist yet). Never reuse the old folder:
+remediation usually happens the same day, and the old CBOM is the baseline.
+
+1. Run the saved command from `scan-command.txt` — the same command with only
+   the `-o` folder changed. Keep the same `--code` roots: code finding IDs are
+   relative to the root, so a different root makes every finding look fixed
+   and new again.
+2. If the baseline was `inventory-elevated.cbom.json`, have the admin rerun it
+   elevated, as in step 2, writing `<new dir>/inventory-elevated.cbom.json`,
+   so you compare like with like.
+3. Render with the previous CBOM as baseline, e.g. for an elevated scan:
 
 ```sh
-<skill dir>/scripts/run.sh report <new dir>/inventory.cbom.json \
-  --baseline <old dir>/inventory.cbom.json --review <new dir>/review.json
+<skill dir>/scripts/run.sh report <new dir>/inventory-elevated.cbom.json \
+  --baseline <old dir>/inventory-elevated.cbom.json --review <new dir>/review.json
 ```
+
+(use `inventory.cbom.json` on both sides when no elevated scan was run).
 
 Finding IDs are stable across runs, so carry over still-valid `review.json`
 verdicts (drop IDs that no longer exist; the report rejects unknown IDs). Summarize

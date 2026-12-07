@@ -41,7 +41,8 @@ exchange, the harvest-now-decrypt-later exposure. No "is broken".>
 ## Verification
 
 - <command that shows the new state, e.g. `openssl s_client -groups X25519MLKEM768 -connect host:443`>
-- Rescan: `<run.sh path> scan <same flags as the original scan> -o <new dir>/inventory.cbom.json`,
+- Rescan: `<run.sh path> scan <same flags as the original scan> -o rsa-scan-output/<YYYY-MM-DD>-<HHMM>/inventory.cbom.json`
+  (a fresh folder; elevated if the original was),
   then `report <new CBOM> --baseline <old CBOM>`; the finding(s) above should be listed as fixed.
 
 ## Rollback

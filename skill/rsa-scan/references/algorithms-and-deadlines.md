@@ -36,10 +36,11 @@ A report can be re-rendered under the other profile from the same CBOM
 | X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, SNTRUP761X25519 (hybrids) | pass | — |
 | ML-KEM, ML-DSA, SLH-DSA, LMS, XMSS, AES | pass | — |
 
-Federal high-value / high-impact systems have earlier dates under EO 14412 /
-OMB M-26-15 (key establishment by 31 Dec 2030, signatures by 31 Dec 2031, TLS
-1.3 support by 2 Jan 2030). Mention them only if the admin says a system is in
-that class.
+Federal agencies have earlier dates. High-value assets and high-impact
+systems must adopt PQC for key establishment by 31 Dec 2030 and for
+signatures by 31 Dec 2031 (EO 14412 / OMB M-26-15), and agencies generally
+must support TLS 1.3 by 2 Jan 2030 (EO 14306 and OMB M-26-15). Mention them
+only if the admin says a system is federal.
 
 ### `cnsa2` (NSA CNSA 2.0)
 
