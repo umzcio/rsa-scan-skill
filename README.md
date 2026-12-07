@@ -55,7 +55,7 @@ and a launcher (`scripts/run.sh`) that picks the binary for the current OS
 and architecture from `skill/rsa-scan/bin/`.
 
 ```sh
-git clone <repository URL> rsa-scan-skill
+git clone https://github.com/umzcio/rsa-scan-skill.git
 cd rsa-scan-skill
 bash scripts/build.sh                  # builds all six binaries into skill/rsa-scan/bin/ (needs Go)
 mkdir -p ~/.claude/skills
@@ -391,8 +391,6 @@ gh release create vX.Y.Z dist/rsa-scan-vX.Y.Z/*
 
 ### Before making this repository public
 
-- Replace the `<repository URL>` placeholder in the install instructions with
-  the real clone URL.
 - Enable private vulnerability reporting (Settings → Code security), which
   [SECURITY.md](SECURITY.md) relies on.
 - Confirm the test workflow (`.github/workflows/test.yml`) is green on the
