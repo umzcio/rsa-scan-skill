@@ -216,9 +216,10 @@ Rescans go to a fresh folder, `rsa-scan-output/<YYYY-MM-DD>-<HHMM>/`
 remediation usually happens the same day, and the old CBOM is the baseline.
 
 1. Run the saved command from `scan-command.txt` — the same command with only
-   the `-o` folder changed. Keep the same `--code` roots: code finding IDs are
-   relative to the root, so a different root makes every finding look fixed
-   and new again.
+   the `-o` folder changed. Keep the same `--code` roots and surfaces: code
+   finding IDs are relative to the root, and baseline findings from a root,
+   surface or live target this scan did not cover (or skipped) are listed as
+   "not rescanned", not fixed. The report warns when the two scopes differ.
 2. If the baseline was `inventory-elevated.cbom.json`, have the admin rerun it
    elevated, as in step 2, writing `<new dir>/inventory-elevated.cbom.json`,
    so you compare like with like.
@@ -233,4 +234,5 @@ remediation usually happens the same day, and the old CBOM is the baseline.
 
 Finding IDs are stable across runs, so carry over still-valid `review.json`
 verdicts (drop IDs that no longer exist; the report rejects unknown IDs). Summarize
-fixed / new / unchanged counts — this is how the admin shows progress.
+fixed / new / unchanged counts — this is how the admin shows progress — and,
+when there are any, the "not rescanned" count, which is not progress.

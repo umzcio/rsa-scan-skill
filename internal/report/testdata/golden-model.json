@@ -231,6 +231,28 @@
       "evidence": "rsa.generate_private_key"
     }
   ],
+  "notRescanned": [
+    {
+      "id": "4b86513880ce9a82",
+      "surface": "live",
+      "path": "b.example:443",
+      "algorithm": "RSA",
+      "keySize": 2048,
+      "use": "key-exchange",
+      "control": "you",
+      "detector": "live.tls.kex",
+      "evidence": "kex"
+    }
+  ],
+  "baseline": {
+    "startedAt": "2026-11-06T09:00:00Z",
+    "scope": [
+      "code:/srv/app",
+      "live:a.example:443",
+      "live:b.example:443"
+    ],
+    "scopeDiffers": true
+  },
   "counts": {
     "critical": 1,
     "high": 0,

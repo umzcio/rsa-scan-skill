@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"rsascan/internal/finding"
 	"rsascan/internal/rules"
@@ -280,7 +281,9 @@ func TestBaselineDelta(t *testing.T) {
 	b := rsaSig
 	c := md5
 	baseScan := scanOf(a, b)
+	baseScan.Scope = []string{"code:/srv/app"}
 	cur := scanOf(b, c)
+	cur.Scope = []string{"code:/srv/app"}
 	m := build(t, cur, rules.General, nil, &baseScan)
 	if !m.HasBaseline || len(m.Fixed) != 1 || m.Fixed[0].ID != baseScan.Findings[0].ID {
 		t.Fatalf("fixed = %+v", m.Fixed)
@@ -299,6 +302,64 @@ func TestBaselineDelta(t *testing.T) {
 	m = build(t, cur, rules.General, nil, &empty)
 	if !m.HasBaseline || len(m.Fixed) != 0 || m.Rows[0].Delta != "new" {
 		t.Errorf("empty baseline: %+v", m.Fixed)
+	}
+}
+
+// TestBaselineFixedOnlyWhenRescanned: a baseline finding counts as fixed
+// only when this scan looked again where it was found; otherwise it is "not
+// rescanned".
+func TestBaselineFixedOnlyWhenRescanned(t *testing.T) {
+	codeA := rsaSig2 // src/a.py under /srv/app
+	codeSkipped := md5
+	codeSkipped.Path = "src/locked/c.py"
+	otherRoot := rsaSig
+	otherRoot.Path = "src/other.py"
+	otherRoot.Attrs = map[string]string{"root": "/srv/other"}
+	localGone := finding.Finding{Surface: "local", Path: "/home/u/.ssh/id_rsa", Algorithm: "RSA", KeySize: 2048,
+		Use: "key-material", Control: "you", Detector: "local.ssh.private-key", Evidence: "-----BEGIN RSA PRIVATE KEY-----"}
+	liveOK := rsaKex // a.example:443, reached now
+	liveDown := pq   // moved to b.example:443 below, not reached now
+	liveDown.Path = "b.example:443"
+	base := scanOf(codeA, codeSkipped, otherRoot, localGone, liveOK, liveDown)
+	base.Scope = []string{"code:/srv/app", "code:/srv/other", "local", "live:a.example:443", "live:b.example:443"}
+	base.StartedAt = time.Date(2026, 11, 6, 9, 0, 0, 0, time.UTC)
+
+	cur := scanOf(rsaSig) // src/b.py: nothing from the baseline remains
+	cur.Scope = []string{"code:/srv/app", "live:a.example:443", "live:b.example:443"}
+	cur.Coverage = finding.Coverage{TargetsOK: []string{"a.example:443"}, Skipped: []finding.Skip{
+		{Path: "src/locked", Reason: "unreadable"},
+		{Path: "a.example:443", Reason: "not-detectable-v1"},
+		{Path: "b.example:443", Reason: "timeout"},
+	}}
+	m := build(t, cur, rules.General, nil, &base)
+	var fixed, not []string
+	for _, f := range m.Fixed {
+		fixed = append(fixed, f.Path)
+	}
+	for _, f := range m.NotRescanned {
+		not = append(not, f.Path)
+	}
+	slices.Sort(fixed)
+	slices.Sort(not)
+	if want := []string{"a.example:443", "src/a.py"}; !slices.Equal(fixed, want) {
+		t.Errorf("fixed = %v, want %v", fixed, want)
+	}
+	if want := []string{"/home/u/.ssh/id_rsa", "b.example:443", "src/locked/c.py", "src/other.py"}; !slices.Equal(not, want) {
+		t.Errorf("not rescanned = %v, want %v", not, want)
+	}
+	if m.Baseline == nil || !m.Baseline.StartedAt.Equal(base.StartedAt) || !m.Baseline.ScopeDiffers ||
+		!slices.Equal(m.Baseline.Scope, base.Scope) {
+		t.Errorf("baseline info = %+v", m.Baseline)
+	}
+	same := cur
+	same.Scope = []string{"live:b.example:443", "code:/srv/app", "live:a.example:443"}
+	sameBase := base
+	sameBase.Scope = slices.Clone(cur.Scope)
+	if m := build(t, same, rules.General, nil, &sameBase); m.Baseline.ScopeDiffers {
+		t.Error("same scope in another order reported as different")
+	}
+	if m := build(t, cur, rules.General, nil, nil); m.Baseline != nil || m.NotRescanned != nil {
+		t.Error("no baseline: no baseline info")
 	}
 }
 

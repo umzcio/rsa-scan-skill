@@ -130,7 +130,11 @@ func writeGolden(t *testing.T, path string) {
 	s.FinishedAt = s.StartedAt.Add(42 * time.Second)
 	s.Coverage = finding.Coverage{FilesRead: 120, TargetsOK: []string{"a.example:443"},
 		Skipped: []finding.Skip{{Path: "/etc/ssl/private", Reason: "needs-elevation"}, {Path: "node_modules", Reason: "excluded-dir"}}}
-	base := scanOf(rsaSig, rsaSig2)
+	gone := rsaKex
+	gone.Path = "b.example:443"
+	base := scanOf(rsaSig, rsaSig2, gone)
+	base.Scope = []string{"code:/srv/app", "live:a.example:443", "live:b.example:443"}
+	base.StartedAt = time.Date(2026, 11, 6, 9, 0, 0, 0, time.UTC)
 	rev := &Review{Version: 1, Findings: map[string]ReviewEntry{
 		s.Findings[1].ID: {Status: "confirmed", Note: "Signing key for release artifacts"},
 		s.Findings[2].ID: {Status: "false-positive", Reason: "Checksum only"},

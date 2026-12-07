@@ -158,6 +158,8 @@ h3 { font-size: 15px; font-weight: 650; margin: 0 0 10px; }
 .delta button:hover { text-decoration: underline; }
 .delta details { flex-basis: 100%; font-size: 13px; }
 .delta summary { cursor: pointer; color: var(--accent); }
+.delta .scope-warn { flex-basis: 100%; margin: 0; color: var(--ink); }
+.delta .scope-warn b { font-size: 14px; color: var(--high); margin-right: 6px; }
 
 /* Findings */
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 12px; }
@@ -769,9 +771,13 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
     if (!M.hasBaseline) return;
     var box = $('delta');
     var fixed = Array.isArray(M.fixed) ? M.fixed : [];
+    var notRe = Array.isArray(M.notRescanned) ? M.notRescanned : [];
+    var base = M.baseline || {};
+    var baseScope = Array.isArray(base.scope) ? base.scope.map(str) : [];
     var nNew = items.filter(function (it) { return it.r.delta === 'new'; }).length;
     var nSame = items.filter(function (it) { return it.r.delta === 'unchanged'; }).length;
-    put(box, el('span', '', 'Since the baseline'));
+    var since = fmtDate(base.startedAt);
+    put(box, el('span', '', since ? 'Since the baseline of ' + since : 'Since the baseline'));
     put(box, put(el('span', 'fixed'), el('b', '', fmtN(fixed.length)), 'fixed'));
     function filterBtn(n, label, val) {
       var b = el('button');
@@ -781,17 +787,26 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
       return b;
     }
     put(box, filterBtn(nNew, 'new', 'new'), filterBtn(nSame, 'unchanged', 'unchanged'));
-    if (fixed.length) {
+    if (notRe.length) put(box, put(el('span'), el('b', '', fmtN(notRe.length)), 'not rescanned'));
+    if (base.scopeDiffers) {
+      put(box, put(el('p', 'scope-warn'), el('b', '', 'Different scope'),
+        'The baseline covered ' + (baseScope.length ? baseScope.join(', ') : 'an unrecorded scope') +
+        '. Baseline findings this scan did not look at again are listed as not rescanned, not fixed.'));
+    }
+    function list(rows, summary) {
+      if (!rows.length) return;
       var d = el('details');
-      put(d, el('summary', '', 'Show fixed findings'));
+      put(d, el('summary', '', summary));
       var ul = el('ul', 'skiplist');
-      fixed.slice(0, LIST_CAP).forEach(function (f) {
+      rows.slice(0, LIST_CAP).forEach(function (f) {
         put(ul, put(el('li'), el('span', 'mono', location(f)), el('span', 'd', findingText(f))));
       });
-      if (fixed.length > LIST_CAP) put(ul, el('li', 'more', '+' + fmtN(fixed.length - LIST_CAP) + ' more not shown here; the baseline CBOM lists them all.'));
+      if (rows.length > LIST_CAP) put(ul, el('li', 'more', '+' + fmtN(rows.length - LIST_CAP) + ' more not shown here; the baseline CBOM lists them all.'));
       put(d, ul);
       put(box, d);
     }
+    list(fixed, 'Show fixed findings');
+    list(notRe, 'Show findings not rescanned (outside this scan\'s scope, unreachable or skipped)');
     box.hidden = false;
     $('f-delta-wrap').hidden = false;
   })();

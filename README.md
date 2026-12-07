@@ -205,7 +205,10 @@ scan  ->  CBOM  ->  review  ->  report  ->  plan
    from the CBOM, the embedded rules and the chosen profile, so the same CBOM
    can be re-rendered under the other profile or against a baseline. With
    `--baseline`, the report shows what was fixed, what is new and what is
-   unchanged.
+   unchanged. A baseline finding counts as fixed only if this scan looked
+   again where it was found; findings from a root, surface or target outside
+   this scan (or skipped by it) are listed as "not rescanned", and the report
+   shows the baseline's date and warns when the scopes differ.
 4. **Plan.** The skill turns the reviewed report into a phased migration
    plan from its templates.
 
