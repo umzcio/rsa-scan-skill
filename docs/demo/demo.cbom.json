@@ -1,0 +1,2714 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:814afc5c-009c-474c-a1d4-a3a4414ffdca",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-06T15:04:00Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "rsa-scan",
+          "version": "dev"
+        }
+      ]
+    },
+    "component": {
+      "type": "device",
+      "name": "demo-host"
+    },
+    "properties": [
+      {
+        "name": "rsa-scan:os",
+        "value": "linux"
+      },
+      {
+        "name": "rsa-scan:arch",
+        "value": "amd64"
+      },
+      {
+        "name": "rsa-scan:profile",
+        "value": "general"
+      },
+      {
+        "name": "rsa-scan:rules-version",
+        "value": "2026.12.1"
+      },
+      {
+        "name": "rsa-scan:scope",
+        "value": "[\"code:/srv/demo-app\",\"local\",\"live:api.example.com:443\",\"live:www.example.org:443\",\"live:192.0.2.10:22\",\"live:192.0.2.20:443\"]"
+      },
+      {
+        "name": "rsa-scan:coverage",
+        "value": "{\"filesRead\":22,\"skipped\":[{\"path\":\"node_modules\",\"reason\":\"excluded-dir\"},{\"path\":\"/etc/ssh/ssh_host_ed25519_key\",\"reason\":\"needs-elevation\",\"detail\":\"permission denied; rerun elevated\"},{\"path\":\"/etc/ssh/ssh_host_rsa_key\",\"reason\":\"needs-elevation\",\"detail\":\"permission denied; rerun elevated\"},{\"path\":\"api.example.com:443\",\"reason\":\"not-detectable-v1\",\"detail\":\"finite-field DHE, SSLv3 and cipher-suite enumeration are not tested in v1\"},{\"path\":\"www.example.org:443\",\"reason\":\"not-detectable-v1\",\"detail\":\"finite-field DHE, SSLv3 and cipher-suite enumeration are not tested in v1\"},{\"path\":\"192.0.2.20:443\",\"reason\":\"timeout\",\"detail\":\"dial tcp 192.0.2.20:443: i/o timeout\"},{\"path\":\"192.0.2.20:443\",\"reason\":\"not-detectable-v1\",\"detail\":\"finite-field DHE, SSLv3 and cipher-suite enumeration are not tested in v1\"}],\"targetsOK\":[\"api.example.com:443\",\"www.example.org:443\",\"192.0.2.10:22\"]}"
+      },
+      {
+        "name": "rsa-scan:finished",
+        "value": "2026-12-06T15:04:41Z"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "9342ca4eebf7328f",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "2048"
+        },
+        "certificateProperties": {
+          "subjectName": "CN=api.example.com,O=Example Org",
+          "issuerName": "CN=api.example.com,O=Example Org",
+          "notValidAfter": "2027-12-07T04:57:59Z"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "certs/api.example.com.crt",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "certificate"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.key.certificate"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "-----BEGIN CERTIFICATE-----"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "2048"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:fingerprint",
+          "value": "SHA256:8mJ13N7MoM79q9lEoamwJp7ze8KVi5ITA6huaABou1k"
+        },
+        {
+          "name": "rsa-scan:attr:isCA",
+          "value": "false"
+        },
+        {
+          "name": "rsa-scan:attr:issuer",
+          "value": "CN=api.example.com,O=Example Org"
+        },
+        {
+          "name": "rsa-scan:attr:notAfter",
+          "value": "2027-12-07T04:57:59Z"
+        },
+        {
+          "name": "rsa-scan:attr:sigAlgorithm",
+          "value": "SHA256-RSA"
+        },
+        {
+          "name": "rsa-scan:attr:subject",
+          "value": "CN=api.example.com,O=Example Org"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "948775edeb971335",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "config/auth.yaml",
+            "line": 3
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.jwt"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "alg: \"RS256\""
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:jwtAlg",
+          "value": "RS256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "987900ec33c42792",
+      "name": "TLS1.1",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "algorithmProperties": {}
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/nginx/nginx.conf",
+            "line": 5
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "protocol"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.nginx"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "ssl_protocols TLSv1.1 TLSv1.2 TLSv1.3;"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "TLS1.1"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:setting",
+          "value": "TLSv1.1"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "e6d9302627cd4aa6",
+      "name": "X25519MLKEM768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/nginx/nginx.conf",
+            "line": 6
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.nginx"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "X25519MLKEM768"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:setting",
+          "value": "X25519MLKEM768"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "2331ab6b3d458aec",
+      "name": "X25519-X25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "curve": "X25519"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/nginx/nginx.conf",
+            "line": 6
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.nginx"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "X25519"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "X25519"
+        },
+        {
+          "name": "rsa-scan:attr:setting",
+          "value": "X25519"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "1a0eda6f6852f7ab",
+      "name": "ECDH-P-384",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "curve": "P-384"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/nginx/nginx.conf",
+            "line": 6
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.nginx"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "ECDH"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "P-384"
+        },
+        {
+          "name": "rsa-scan:attr:setting",
+          "value": "secp384r1"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "b74fdc139b52fad7",
+      "name": "EdDSA-Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "Ed25519"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/ssh/sshd_config",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.sshd"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "HostKey /etc/ssh/ssh_host_ed25519_key"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "EdDSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "Ed25519"
+        },
+        {
+          "name": "rsa-scan:attr:hostKey",
+          "value": "/etc/ssh/ssh_host_ed25519_key"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "4487297dce5fd1b0",
+      "name": "X25519-X25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "curve": "X25519"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/ssh/sshd_config",
+            "line": 2
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.sshd"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "KexAlgorithms curve25519-sha256,diffie-hellman-group14-sha256"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "X25519"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "X25519"
+        },
+        {
+          "name": "rsa-scan:attr:setting",
+          "value": "curve25519-sha256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "7f2f6cc313e5fbad",
+      "name": "DH-2048",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "parameterSetIdentifier": "2048"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/ssh/sshd_config",
+            "line": 2
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.sshd"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "KexAlgorithms curve25519-sha256,diffie-hellman-group14-sha256"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "DH"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "2048"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:setting",
+          "value": "diffie-hellman-group14-sha256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "080382faa16a907a",
+      "name": "EdDSA-Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "Ed25519"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/ssh/sshd_config",
+            "line": 3
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.sshd"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "HostKeyAlgorithms ssh-ed25519,rsa-sha2-512"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "EdDSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "Ed25519"
+        },
+        {
+          "name": "rsa-scan:attr:setting",
+          "value": "ssh-ed25519"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "dbd56ebb9cd8f75f",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/ssh/sshd_config",
+            "line": 3
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.sshd"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "HostKeyAlgorithms ssh-ed25519,rsa-sha2-512"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:setting",
+          "value": "rsa-sha2-512"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "2b26cd7d76260122",
+      "name": "RSA-4096",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "4096"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/terraform/main.tf",
+            "line": 2
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.terraform"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "algorithm = \"RSA\""
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "4096"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "2ee31c8906c7532e",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "2048"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/terraform/main.tf",
+            "line": 8
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "encryption"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.config.kms"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "customer_master_key_spec = \"RSA_2048\""
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "2048"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:keySpec",
+          "value": "RSA_2048"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "4ee5c6801c16e9d3",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "2048"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/api/auth/tokens.py",
+            "line": 6
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.python.rsa-generate"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "return rsa.generate_private_key(public_exponent=65537, key_size=2048)"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "2048"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "fccdbbb9b84c3143",
+      "name": "ECDSA-P-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "P-256"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/api/auth/tokens.py",
+            "line": 10
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.python.ec-generate"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "return ec.generate_private_key(ec.SECP256R1())"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "ECDSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "P-256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "5b9fbe72558024ad",
+      "name": "dependency:cryptography",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/api/requirements.txt",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "dependency"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.dep.cryptography"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "cryptography 42.0.5"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:ecosystem",
+          "value": "python"
+        },
+        {
+          "name": "rsa-scan:attr:library",
+          "value": "cryptography"
+        },
+        {
+          "name": "rsa-scan:attr:version",
+          "value": "42.0.5"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "30a7dbffdc1fba03",
+      "name": "RSA-1024",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "1024"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/api/tests/fixtures/make_keys.py",
+            "line": 4
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.python.rsa-generate"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "TEST_KEY = rsa.generate_private_key(public_exponent=65537, key_size=1024)"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "1024"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "743500e3b8487fc4",
+      "name": "dependency:golang.org/x/crypto",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/gateway/go.mod",
+            "line": 5
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "dependency"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.dep.golang-x-crypto"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "golang.org/x/crypto v0.31.0"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:ecosystem",
+          "value": "go"
+        },
+        {
+          "name": "rsa-scan:attr:library",
+          "value": "golang.org/x/crypto"
+        },
+        {
+          "name": "rsa-scan:attr:version",
+          "value": "v0.31.0"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "c1d5866335e649c2",
+      "name": "ECDH-P-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "curve": "P-256"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/gateway/tls.go",
+            "line": 9
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.go.tls-curve"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.CurveP256},"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "ECDH"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "P-256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "0f0c90447f36ac9e",
+      "name": "X25519MLKEM768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/gateway/tls.go",
+            "line": 9
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.go.x25519mlkem768"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.CurveP256},"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "X25519MLKEM768"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "8cde582192988cf0",
+      "name": "ECDSA-P-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "P-256"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/payments/src/main/java/com/example/payments/SessionKeys.java",
+            "line": 8
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.java.ec-keypair"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "KeyPairGenerator g = KeyPairGenerator.getInstance(\"EC\");"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "ECDSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "P-256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "a11b4fd057f1b0a0",
+      "name": "ECDH",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/payments/src/main/java/com/example/payments/SessionKeys.java",
+            "line": 14
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.java.ecdh-agreement"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "KeyAgreement ka = KeyAgreement.getInstance(\"ECDH\");"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "ECDH"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "c79de3f2f954f217",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/payments/src/main/java/com/example/payments/SessionKeys.java",
+            "line": 21
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.java.sig-rsa"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "return Signature.getInstance(\"SHA256withRSA\");"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "8748d1bdaae2b33f",
+      "name": "dependency:jsonwebtoken",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/web/package.json",
+            "line": 4
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "dependency"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.dep.jsonwebtoken"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "jsonwebtoken ^9.0.0"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "rsa-scan:attr:library",
+          "value": "jsonwebtoken"
+        },
+        {
+          "name": "rsa-scan:attr:version",
+          "value": "^9.0.0"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "23fcb1f0bec9e7ae",
+      "name": "dependency:node-forge",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/web/package.json",
+            "line": 5
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "dependency"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.dep.node-forge"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "node-forge 1.3.1"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "rsa-scan:attr:library",
+          "value": "node-forge"
+        },
+        {
+          "name": "rsa-scan:attr:version",
+          "value": "1.3.1"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "78057eb54f067fbf",
+      "name": "RSA-3072",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "3072"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "services/web/src/keys.ts",
+            "line": 4
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "code"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "code.javascript.rsa-keypair"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "return crypto.generateKeyPairSync('rsa', { modulusLength: 3072 });"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "3072"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "8456b7201b8bb640",
+      "name": "RSA-3072",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "3072"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/home/demo/.ssh/id_rsa",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "local"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-material"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "local.key.private-key"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "-----BEGIN OPENSSH PRIVATE KEY-----"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "3072"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:fingerprint",
+          "value": "SHA256:Hb5tY2qLw8mPz0cXe3kVn7sRj1dGa9fUo4iNb6rTwQe"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "336b1a9984735cbc",
+      "name": "EdDSA-Ed25519",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "Ed25519"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/home/demo/.ssh/authorized_keys"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "local"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-material"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "local.ssh.authorized-keys"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "ssh public key"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "EdDSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "Ed25519"
+        },
+        {
+          "name": "rsa-scan:attr:fingerprint",
+          "value": "SHA256:Pq7rWv2nT9kXa4mLe0sHc1bYuJ8dFg5zR3oKiC6vNwB"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "ecfad143cace89c4",
+      "name": "ECDSA-P-256",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "P-256"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/home/demo/.ssh/known_hosts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "local"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-material"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "local.ssh.known-hosts"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "ssh public key"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "ECDSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "P-256"
+        },
+        {
+          "name": "rsa-scan:attr:fingerprint",
+          "value": "SHA256:Mn3bV8cXz1qWe6rTy0uIo4pAs9dFg2hJk5lZx7cVbNm"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "36a4fd9ab9c1d0a3",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "2048"
+        },
+        "certificateProperties": {
+          "subjectName": "CN=api.example.com",
+          "issuerName": "CN=Example Issuing CA R2,O=Example Trust Services,C=US",
+          "notValidAfter": "2027-03-14T23:59:59Z"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "/etc/nginx/certs/api.example.com.crt",
+            "line": 1
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "local"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "certificate"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "local.key.certificate"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "-----BEGIN CERTIFICATE-----"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "2048"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:fingerprint",
+          "value": "SHA256:q3Vn0mJx9cT4eWkP2bLr7sYdA1hFz8uGiKoN5vXwEcM"
+        },
+        {
+          "name": "rsa-scan:attr:isCA",
+          "value": "false"
+        },
+        {
+          "name": "rsa-scan:attr:issuer",
+          "value": "CN=Example Issuing CA R2,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:attr:notAfter",
+          "value": "2027-03-14T23:59:59Z"
+        },
+        {
+          "name": "rsa-scan:attr:sigAlgorithm",
+          "value": "SHA256-RSA"
+        },
+        {
+          "name": "rsa-scan:attr:subject",
+          "value": "CN=api.example.com"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "b90332583f366f2c",
+      "name": "RSA-4096",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "4096"
+        },
+        "certificateProperties": {
+          "subjectName": "CN=Example Root CA,O=Example Trust Services,C=US",
+          "issuerName": "CN=Example Root CA,O=Example Trust Services,C=US",
+          "notValidAfter": "2038-01-15T12:00:00Z"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "store:/etc/ssl/certs/ca-certificates.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "local"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "certificate"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "vendor"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "local.truststore"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "CN=Example Root CA,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "4096"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:isCA",
+          "value": "true"
+        },
+        {
+          "name": "rsa-scan:attr:issuer",
+          "value": "CN=Example Root CA,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:attr:notAfter",
+          "value": "2038-01-15T12:00:00Z"
+        },
+        {
+          "name": "rsa-scan:attr:sigAlgorithm",
+          "value": "SHA256-RSA"
+        },
+        {
+          "name": "rsa-scan:attr:subject",
+          "value": "CN=Example Root CA,O=Example Trust Services,C=US"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "3edd6a17dc36e6fd",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "2048"
+        },
+        "certificateProperties": {
+          "subjectName": "CN=Example Global Root G2,O=Example Trust Services,C=US",
+          "issuerName": "CN=Example Global Root G2,O=Example Trust Services,C=US",
+          "notValidAfter": "2038-01-15T12:00:00Z"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "store:/etc/ssl/certs/ca-certificates.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "local"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "certificate"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "vendor"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "local.truststore"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "CN=Example Global Root G2,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "2048"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:isCA",
+          "value": "true"
+        },
+        {
+          "name": "rsa-scan:attr:issuer",
+          "value": "CN=Example Global Root G2,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:attr:notAfter",
+          "value": "2038-01-15T12:00:00Z"
+        },
+        {
+          "name": "rsa-scan:attr:sigAlgorithm",
+          "value": "SHA256-RSA"
+        },
+        {
+          "name": "rsa-scan:attr:subject",
+          "value": "CN=Example Global Root G2,O=Example Trust Services,C=US"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "35dc879bc03ed84b",
+      "name": "ECDSA-P-384",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "P-384"
+        },
+        "certificateProperties": {
+          "subjectName": "CN=Example ECC Root E1,O=Example Trust Services,C=US",
+          "issuerName": "CN=Example ECC Root E1,O=Example Trust Services,C=US",
+          "notValidAfter": "2038-01-15T12:00:00Z"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "store:/etc/ssl/certs/ca-certificates.crt"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "local"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "certificate"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "vendor"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "local.truststore"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "CN=Example ECC Root E1,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "ECDSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "P-384"
+        },
+        {
+          "name": "rsa-scan:attr:isCA",
+          "value": "true"
+        },
+        {
+          "name": "rsa-scan:attr:issuer",
+          "value": "CN=Example ECC Root E1,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:attr:notAfter",
+          "value": "2038-01-15T12:00:00Z"
+        },
+        {
+          "name": "rsa-scan:attr:sigAlgorithm",
+          "value": "ECDSA-SHA384"
+        },
+        {
+          "name": "rsa-scan:attr:subject",
+          "value": "CN=Example ECC Root E1,O=Example Trust Services,C=US"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "01c049fa23288589",
+      "name": "X25519-X25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "curve": "X25519"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "api.example.com:443"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "live"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "live.tls.kex"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "negotiated key exchange X25519 (TLS1.3)"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "X25519"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "X25519"
+        },
+        {
+          "name": "rsa-scan:attr:pq",
+          "value": "none"
+        },
+        {
+          "name": "rsa-scan:attr:version",
+          "value": "TLS1.3"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "cd61b03520715510",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "2048"
+        },
+        "certificateProperties": {
+          "subjectName": "CN=api.example.com",
+          "issuerName": "CN=Example Issuing CA R2,O=Example Trust Services,C=US",
+          "notValidAfter": "2027-03-14T23:59:59Z"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "api.example.com:443"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "live"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "certificate"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "live.tls.cert"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "CN=api.example.com"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "2048"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:fingerprint",
+          "value": "SHA256:q3Vn0mJx9cT4eWkP2bLr7sYdA1hFz8uGiKoN5vXwEcM"
+        },
+        {
+          "name": "rsa-scan:attr:isCA",
+          "value": "false"
+        },
+        {
+          "name": "rsa-scan:attr:issuer",
+          "value": "CN=Example Issuing CA R2,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:attr:notAfter",
+          "value": "2027-03-14T23:59:59Z"
+        },
+        {
+          "name": "rsa-scan:attr:sans",
+          "value": "api.example.com"
+        },
+        {
+          "name": "rsa-scan:attr:sigAlgorithm",
+          "value": "SHA256-RSA"
+        },
+        {
+          "name": "rsa-scan:attr:subject",
+          "value": "CN=api.example.com"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "a20683f358638ec2",
+      "name": "RSA-4096",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "4096"
+        },
+        "certificateProperties": {
+          "subjectName": "CN=Example Issuing CA R2,O=Example Trust Services,C=US",
+          "issuerName": "CN=Example Root CA,O=Example Trust Services,C=US",
+          "notValidAfter": "2031-09-30T23:59:59Z"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "api.example.com:443"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "live"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "certificate"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "ca"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "live.tls.cert"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "CN=Example Issuing CA R2,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "4096"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:fingerprint",
+          "value": "SHA256:Lk2cWv9rT0pXa7mQe4sHn1bYuJ6dFg3zR8oKiC5vNwE"
+        },
+        {
+          "name": "rsa-scan:attr:isCA",
+          "value": "true"
+        },
+        {
+          "name": "rsa-scan:attr:issuer",
+          "value": "CN=Example Root CA,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:attr:notAfter",
+          "value": "2031-09-30T23:59:59Z"
+        },
+        {
+          "name": "rsa-scan:attr:sans",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:sigAlgorithm",
+          "value": "SHA384-RSA"
+        },
+        {
+          "name": "rsa-scan:attr:subject",
+          "value": "CN=Example Issuing CA R2,O=Example Trust Services,C=US"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "cd8dbdd617c1c21f",
+      "name": "X25519MLKEM768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "www.example.org:443"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "live"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "live.tls.pq"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "TLS 1.3 key exchange X25519MLKEM768 accepted"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "X25519MLKEM768"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:version",
+          "value": "TLS1.3"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "8328310f682cf87d",
+      "name": "X25519-X25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "curve": "X25519"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "www.example.org:443"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "live"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "live.tls.kex"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "negotiated key exchange X25519 (TLS1.3)"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "X25519"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "X25519"
+        },
+        {
+          "name": "rsa-scan:attr:version",
+          "value": "TLS1.3"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "941b0f687ef35882",
+      "name": "ECDSA-P-256",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "P-256"
+        },
+        "certificateProperties": {
+          "subjectName": "CN=www.example.org",
+          "issuerName": "CN=Example Issuing CA E1,O=Example Trust Services,C=US",
+          "notValidAfter": "2027-02-01T23:59:59Z"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "www.example.org:443"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "live"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "certificate"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "live.tls.cert"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "CN=www.example.org"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "ECDSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "P-256"
+        },
+        {
+          "name": "rsa-scan:attr:fingerprint",
+          "value": "SHA256:Zx4pB7nRt2kWq9vLm0cYe5sHj8dGa3fUo6iNb1rTwKs"
+        },
+        {
+          "name": "rsa-scan:attr:isCA",
+          "value": "false"
+        },
+        {
+          "name": "rsa-scan:attr:issuer",
+          "value": "CN=Example Issuing CA E1,O=Example Trust Services,C=US"
+        },
+        {
+          "name": "rsa-scan:attr:notAfter",
+          "value": "2027-02-01T23:59:59Z"
+        },
+        {
+          "name": "rsa-scan:attr:sans",
+          "value": "www.example.org,example.org"
+        },
+        {
+          "name": "rsa-scan:attr:sigAlgorithm",
+          "value": "ECDSA-SHA256"
+        },
+        {
+          "name": "rsa-scan:attr:subject",
+          "value": "CN=www.example.org"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "31d204a6fc959124",
+      "name": "X25519MLKEM768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "192.0.2.10:22"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "live"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "live.ssh.kex"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "kex: mlkem768x25519-sha256"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "X25519MLKEM768"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:banner",
+          "value": "SSH-2.0-OpenSSH_10.0"
+        },
+        {
+          "name": "rsa-scan:attr:offered",
+          "value": "mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256,ecdh-sha2-nistp256,diffie-hellman-group14-sha256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "68ca6e0cec05f8ca",
+      "name": "SNTRUP761X25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {}
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "192.0.2.10:22"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "live"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "key-exchange"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "live.ssh.kex"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "kex: sntrup761x25519-sha512"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "SNTRUP761X25519"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:banner",
+          "value": "SSH-2.0-OpenSSH_10.0"
+        },
+        {
+          "name": "rsa-scan:attr:offered",
+          "value": "mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256,ecdh-sha2-nistp256,diffie-hellman-group14-sha256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "3c33a8bc032ad099",
+      "name": "EdDSA-Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "Ed25519"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "192.0.2.10:22"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "live"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "live.ssh.hostkey"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "host key: ssh-ed25519"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "EdDSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": "Ed25519"
+        },
+        {
+          "name": "rsa-scan:attr:banner",
+          "value": "SSH-2.0-OpenSSH_10.0"
+        },
+        {
+          "name": "rsa-scan:attr:offered",
+          "value": "ssh-ed25519,rsa-sha2-512,rsa-sha2-256"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "a84e33b564f2778b",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "192.0.2.10:22"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "rsa-scan:surface",
+          "value": "live"
+        },
+        {
+          "name": "rsa-scan:use",
+          "value": "signature"
+        },
+        {
+          "name": "rsa-scan:control",
+          "value": "you"
+        },
+        {
+          "name": "rsa-scan:detector",
+          "value": "live.ssh.hostkey"
+        },
+        {
+          "name": "rsa-scan:evidence",
+          "value": "host key: rsa-sha2-512"
+        },
+        {
+          "name": "rsa-scan:algorithm",
+          "value": "RSA"
+        },
+        {
+          "name": "rsa-scan:key-size",
+          "value": "0"
+        },
+        {
+          "name": "rsa-scan:curve",
+          "value": ""
+        },
+        {
+          "name": "rsa-scan:attr:banner",
+          "value": "SSH-2.0-OpenSSH_10.0"
+        },
+        {
+          "name": "rsa-scan:attr:offered",
+          "value": "ssh-ed25519,rsa-sha2-512,rsa-sha2-256"
+        }
+      ]
+    }
+  ]
+}

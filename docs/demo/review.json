@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "findings": {
+    "30a7dbffdc1fba03": {
+      "status": "false-positive",
+      "reason": "Unit-test fixture; the key is generated in tests and never deployed"
+    },
+    "2331ab6b3d458aec": {
+      "status": "confirmed",
+      "severity": "medium",
+      "note": "Classical fallback after X25519MLKEM768; exposed only for peers without post-quantum support"
+    },
+    "1a0eda6f6852f7ab": {
+      "status": "confirmed",
+      "severity": "medium",
+      "note": "Classical fallback after X25519MLKEM768; exposed only for peers without post-quantum support"
+    },
+    "c1d5866335e649c2": {
+      "status": "confirmed",
+      "severity": "medium",
+      "note": "Classical fallback after X25519MLKEM768; exposed only for peers without post-quantum support"
+    },
+    "8328310f682cf87d": {
+      "status": "confirmed",
+      "severity": "medium",
+      "note": "The server also accepts X25519MLKEM768; X25519 is what clients without post-quantum support get"
+    },
+    "2ee31c8906c7532e": {
+      "status": "confirmed",
+      "dataLifetimeYears": 10,
+      "note": "Wraps the nightly backup keys; backups are retained for 10 years"
+    },
+    "a11b4fd057f1b0a0": {
+      "status": "confirmed",
+      "note": "Payment session keys; the provider SDK supports an ML-KEM hybrid from its next major release"
+    }
+  },
+  "added": [
+    {
+      "surface": "live",
+      "path": "lb.example.com:443",
+      "algorithm": "RSA",
+      "keySize": 2048,
+      "use": "certificate",
+      "control": "you",
+      "evidence": "Reported by the admin: TLS terminates on a managed load balancer with an RSA-2048 certificate"
+    }
+  ]
+}
