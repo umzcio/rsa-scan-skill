@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:28be4e35-55c1-4e37-8e38-1e994f3d834b",
+  "serialNumber": "urn:uuid:95937c32-e4ee-45b7-886a-3b2a02a8208f",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-06T15:04:00Z",
@@ -52,7 +52,7 @@
   "components": [
     {
       "type": "cryptographic-asset",
-      "bom-ref": "5ec326cf92eaa33f",
+      "bom-ref": "4ac401284c37cb44",
       "name": "RSA-2048",
       "cryptoProperties": {
         "assetType": "certificate",
@@ -1555,7 +1555,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "c222a2ce9e15eb39",
+      "bom-ref": "ed56fe0ff0d4788b",
       "name": "RSA-3072",
       "cryptoProperties": {
         "assetType": "related-crypto-material",
@@ -1613,7 +1613,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "a94933497f0d57f2",
+      "bom-ref": "66f81e55936c61ca",
       "name": "EdDSA-Ed25519",
       "cryptoProperties": {
         "assetType": "related-crypto-material",
@@ -1671,7 +1671,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "5aa8ce75fcfc6221",
+      "bom-ref": "ea5f36ff146ebf48",
       "name": "ECDSA-P-256",
       "cryptoProperties": {
         "assetType": "related-crypto-material",
@@ -1729,7 +1729,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "73af02a2bf8f7648",
+      "bom-ref": "b34852b1166e6df2",
       "name": "RSA-2048",
       "cryptoProperties": {
         "assetType": "certificate",
@@ -2107,7 +2107,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "724d2d5f801744e5",
+      "bom-ref": "3d3eeebd7224fe69",
       "name": "RSA-2048",
       "cryptoProperties": {
         "assetType": "certificate",
@@ -2193,7 +2193,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "8adfa3cf9696bb8d",
+      "bom-ref": "7d6bd43409ecc111",
       "name": "RSA-4096",
       "cryptoProperties": {
         "assetType": "certificate",
@@ -2392,7 +2392,7 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "28590209591fc22d",
+      "bom-ref": "11a8960a904674c7",
       "name": "ECDSA-P-256",
       "cryptoProperties": {
         "assetType": "certificate",

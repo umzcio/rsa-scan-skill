@@ -243,3 +243,19 @@ func TestRedactOrphanPEMTail(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// TestIDSurvivesKeyRotation: a lone certificate or key whose key changes
+// (a renewal) keeps its ID; only colliding findings use the fingerprint.
+func TestIDSurvivesKeyRotation(t *testing.T) {
+	mk := func(fp string) []Finding {
+		f := base("api.example.com:443", "CN=api.example.com", 0)
+		f.Attrs = map[string]string{"fingerprint": fp}
+		return []Finding{f}
+	}
+	a, b := mk("SHA256:old"), mk("SHA256:new")
+	AssignIDs(a)
+	AssignIDs(b)
+	if a[0].ID != b[0].ID {
+		t.Fatalf("renewal changed ID: %s vs %s", a[0].ID, b[0].ID)
+	}
+}
