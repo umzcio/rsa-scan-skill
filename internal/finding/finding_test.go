@@ -1,0 +1,113 @@
+package finding
+
+import (
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+func base(path, ev string, line int) Finding {
+	return Finding{Surface: "code", Path: path, Line: line, Algorithm: "RSA", KeySize: 2048,
+		Use: "signature", Control: "you", Detector: "code.python.rsa-generate", Evidence: ev}
+}
+
+func idSet(fs []Finding) []string {
+	out := make([]string, len(fs))
+	for i, f := range fs {
+		out[i] = f.ID
+	}
+	sort.Strings(out)
+	return out
+}
+
+func TestIDStableAcrossOrder(t *testing.T) {
+	a := []Finding{base("a.py", "one", 1), base("b.py", "two", 2), base("c.py", "three", 3)}
+	b := []Finding{a[2], a[0], a[1]}
+	AssignIDs(a)
+	AssignIDs(b)
+	x, y := idSet(a), idSet(b)
+	for i := range x {
+		if x[i] != y[i] || x[i] == "" {
+			t.Fatalf("id sets differ: %v vs %v", x, y)
+		}
+	}
+}
+
+func TestIDIgnoresLineNumber(t *testing.T) {
+	a := []Finding{base("a.py", "x", 10)}
+	b := []Finding{base("a.py", "x", 11)}
+	AssignIDs(a)
+	AssignIDs(b)
+	if a[0].ID != b[0].ID {
+		t.Fatalf("%s != %s", a[0].ID, b[0].ID)
+	}
+}
+
+func TestIDNormalizesPathAndCRLF(t *testing.T) {
+	a := []Finding{base(`src\auth\jwt.py`, "alg = \"RS256\"\r", 1)}
+	b := []Finding{base("src/auth/jwt.py", `alg = "RS256"`, 1)}
+	AssignIDs(a)
+	AssignIDs(b)
+	if a[0].ID != b[0].ID {
+		t.Fatalf("%s != %s", a[0].ID, b[0].ID)
+	}
+}
+
+func TestIDDuplicatesSuffixed(t *testing.T) {
+	fs := []Finding{base("a.py", "same", 30), base("a.py", "same", 10), base("a.py", "same", 20)}
+	AssignIDs(fs)
+	re := regexp.MustCompile(`^[0-9a-f]{16}$`)
+	x := fs[1].ID // line 10
+	if !re.MatchString(x) {
+		t.Fatalf("bad bare id %q", x)
+	}
+	if fs[2].ID != x+"-2" || fs[0].ID != x+"-3" {
+		t.Fatalf("got line10=%s line20=%s line30=%s", fs[1].ID, fs[2].ID, fs[0].ID)
+	}
+}
+
+func TestRedact(t *testing.T) {
+	pem := "k = '''-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nabc\n-----END RSA PRIVATE KEY-----'''"
+	if got := Redact(pem); !strings.Contains(got, "[REDACTED-KEY]") || strings.Contains(got, "MIIE") {
+		t.Errorf("pem: %q", got)
+	}
+	b64 := "blob " + strings.Repeat("QUJD", 12) + " end"
+	if got := Redact(b64); got != "blob [REDACTED] end" {
+		t.Errorf("b64: %q", got)
+	}
+	if got := Redact(`password="hunter2"`); got != `password="[REDACTED]"` {
+		t.Errorf("pw: %q", got)
+	}
+	if got := Redact("password=hunter2"); strings.Contains(got, "hunter2") {
+		t.Errorf("pw unquoted: %q", got)
+	}
+	long := Redact(strings.Repeat("é ", 500))
+	if utf8.RuneCountInString(long) > 200 {
+		t.Errorf("too long: %d", utf8.RuneCountInString(long))
+	}
+	if got := Redact("bad \xff\xfe utf8"); !utf8.ValidString(got) {
+		t.Errorf("invalid utf8 out: %q", got)
+	}
+	if Redact("RSA.generate(2048)") != "RSA.generate(2048)" {
+		t.Error("plain text altered")
+	}
+}
+
+func TestValidSkipReason(t *testing.T) {
+	all := []SkipReason{"excluded-dir", "type-not-claimed", "unreadable", "needs-elevation", "encrypted",
+		"too-large", "binary", "symlink", "malformed", "unreachable", "refused", "timeout",
+		"not-detectable-v1", "not-testable-this-build"}
+	if len(all) != 14 {
+		t.Fatal("expected 14")
+	}
+	for _, r := range all {
+		if !ValidSkipReason(r) {
+			t.Errorf("%s should be valid", r)
+		}
+	}
+	if ValidSkipReason("other") {
+		t.Error("other should be invalid")
+	}
+}
