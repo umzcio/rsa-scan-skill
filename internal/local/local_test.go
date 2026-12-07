@@ -129,6 +129,7 @@ func TestLocalNeedsElevation(t *testing.T) {
 	write(t, filepath.Join(sys, "ssh_host_ed25519_key"), fx.edPriv, 0o000)
 	write(t, filepath.Join(home, ".ssh", "id_ed25519"), fx.edPriv, 0o000)
 	write(t, filepath.Join(sys, "locked", "x.pem"), fx.edPriv, 0o600)
+	write(t, filepath.Join(sys, "unclaimed"), fx.edPriv, 0o000)
 	if err := os.Chmod(filepath.Join(sys, "locked"), 0o000); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +142,8 @@ func TestLocalNeedsElevation(t *testing.T) {
 	for _, s := range cov.Skipped {
 		got[filepath.Base(s.Path)] = s.Reason
 	}
-	if len(cov.Skipped) != 3 || got["ssh_host_ed25519_key"] != "needs-elevation" || got["locked"] != "needs-elevation" || got["id_ed25519"] != "unreadable" {
+	if len(cov.Skipped) != 4 || got["ssh_host_ed25519_key"] != "needs-elevation" || got["locked"] != "needs-elevation" ||
+		got["unclaimed"] != "needs-elevation" || got["id_ed25519"] != "unreadable" {
 		t.Fatalf("skips: %+v", cov.Skipped)
 	}
 }
@@ -193,6 +195,10 @@ func TestLocalDefaultRootsStaySilent(t *testing.T) {
 		if strings.Contains(s.Path, "deep.pem") {
 			t.Errorf("depth limit not applied: %+v", s)
 		}
+	}
+	deep := filepath.ToSlash(filepath.Join(sys, "a", "b", "c", "d", "e"))
+	if !slices.Contains(cov.Skipped, finding.Skip{Path: deep, Reason: "excluded-dir", Detail: "depth limit"}) {
+		t.Errorf("depth-limited directory not recorded: %+v", cov.Skipped)
 	}
 	if cov.FilesRead != 2 {
 		t.Errorf("filesRead %d, want 2 (nginx.conf, sshd_config)", cov.FilesRead)
@@ -384,5 +390,46 @@ func TestLocalSSHDirectoryKeysShareSSHCategory(t *testing.T) {
 		if got[k] != v {
 			t.Errorf("%s: got %q, want %q", k, got[k], v)
 		}
+	}
+}
+
+// TestLocalTrustDirScansAdminCerts: in a trust directory only the bundle
+// itself is excluded; certificates placed there as regular files are read,
+// and links are recorded, not followed.
+func TestLocalTrustDirScansAdminCerts(t *testing.T) {
+	sys := t.TempDir()
+	certs := filepath.Join(sys, "certs")
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "internal.example"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(certs, "internal.pem"), pemOf(t, &pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
+	write(t, filepath.Join(certs, "ca-certificates.crt"), caBundle(t, 3), 0o644)
+	if err := os.Symlink(filepath.Join(certs, "internal.pem"), filepath.Join(certs, "linked.pem")); err != nil {
+		t.Skip("no symlinks")
+	}
+	fs, cov := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}},
+		[]string{filepath.ToSlash(filepath.Join(certs, "ca-certificates.crt"))})
+	if len(fs) != 1 || !strings.HasSuffix(fs[0].Path, "internal.pem") {
+		t.Fatalf("findings %+v", fs)
+	}
+	if cov.FilesRead != 1 {
+		t.Errorf("filesRead %d", cov.FilesRead)
+	}
+	if len(cov.Skipped) != 1 || cov.Skipped[0].Reason != "symlink" || !strings.HasSuffix(cov.Skipped[0].Path, "linked.pem") {
+		t.Errorf("skips %+v", cov.Skipped)
+	}
+}
+
+func TestLocalEncryptedKeyRecorded(t *testing.T) {
+	extra := t.TempDir()
+	write(t, filepath.Join(extra, "enc.key"), pemOf(t, &pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte("opaque")}), 0o600)
+	fs, cov := Scan(Options{Home: t.TempDir(), SystemRoots: []string{}, ExtraPaths: []string{extra}})
+	if len(fs) != 1 || len(cov.Skipped) != 1 || cov.Skipped[0].Reason != "encrypted" ||
+		cov.Skipped[0].Path != filepath.ToSlash(filepath.Join(extra, "enc.key")) {
+		t.Fatalf("findings %+v skips %+v", fs, cov.Skipped)
 	}
 }

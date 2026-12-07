@@ -219,6 +219,8 @@ func (w *walker) dir(path string, o origin, depth int) {
 		case e.IsDir():
 			if depth < maxDepth {
 				w.dir(p, o, depth+1)
+			} else {
+				w.skip(p, "excluded-dir", "depth limit")
 			}
 		case e.Type().IsRegular():
 			info, err := e.Info()
@@ -281,9 +283,8 @@ func (w *walker) file(path string, o origin, size int64) {
 		// Unclaimed: keys can hide under any name, so sniff for PEM armor.
 		head, err := readHead(path)
 		if err != nil {
-			if o == originExtra {
-				w.fail(path, err, o)
-			}
+			// It may be a key: an unreadable file is a gap wherever it is.
+			w.fail(path, err, o)
 			return
 		}
 		if !bytes.Contains(head, []byte("-----BEGIN ")) {

@@ -99,6 +99,7 @@ func DetectKeys(f File) ([]finding.Finding, []finding.Skip) {
 		return nil, []finding.Skip{{Path: f.Rel, Reason: reason, Detail: detail}}
 	}
 	var out []finding.Finding
+	var skips []finding.Skip
 	for i, ki := range infos {
 		fd := finding.Finding{
 			Surface: "code", Path: f.Rel, Algorithm: ki.Algorithm, KeySize: ki.KeySize, Curve: ki.Curve,
@@ -114,6 +115,9 @@ func DetectKeys(f File) ([]finding.Finding, []finding.Skip) {
 		}
 		if ki.Encrypted {
 			fd.Attrs["encrypted"] = "true"
+			if ki.Algorithm == "" {
+				skips = append(skips, finding.Skip{Path: f.Rel, Reason: "encrypted", Detail: "encrypted private key; algorithm unknown"})
+			}
 		}
 		if ki.Kind == keyparse.KindCertificate {
 			fd.Use = "certificate"
@@ -125,7 +129,7 @@ func DetectKeys(f File) ([]finding.Finding, []finding.Skip) {
 		}
 		out = append(out, fd)
 	}
-	return out, nil
+	return out, skips
 }
 
 // unarmoredLabel describes an object that had no PEM armor (DER, ssh line).

@@ -9,8 +9,10 @@ func defaultSystemRoots() []string {
 	}
 }
 
-// defaultExcludes lists paths under the default roots that belong to the OS
-// trust store (scanned by the store scanner, not here).
+// defaultExcludes lists the OS trust-store bundles under the default roots
+// (read by the store scanner, not here). The rest of /etc/ssl/certs is
+// walked: administrators add their own certificates there, and the links to
+// the distribution's certificates are recorded, not followed.
 func defaultExcludes() []string {
-	return []string{"/etc/ssl/certs", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/pki/tls/certs/ca-bundle.trust.crt"}
+	return []string{"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/pki/tls/certs/ca-bundle.trust.crt"}
 }

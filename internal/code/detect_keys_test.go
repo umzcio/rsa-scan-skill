@@ -210,3 +210,21 @@ func TestDetectKeysDecoyBeginDoesNotHideRealKey(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestDetectKeysEncryptedUnknownAlgorithmRecordsSkip(t *testing.T) {
+	blk := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte("opaque")})
+	fs, skips := DetectKeys(File{Rel: "k/enc.pem", Data: blk, Kind: "keymaterial"})
+	if len(fs) != 1 || fs[0].Algorithm != "" || fs[0].Attrs["encrypted"] != "true" {
+		t.Fatalf("findings %+v", fs)
+	}
+	if len(skips) != 1 || skips[0].Path != "k/enc.pem" || skips[0].Reason != "encrypted" {
+		t.Fatalf("skips %+v", skips)
+	}
+	// An encrypted key whose algorithm is still visible is not a gap.
+	legacy := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Headers: map[string]string{
+		"Proc-Type": "4,ENCRYPTED", "DEK-Info": "AES-256-CBC,00112233445566778899AABBCCDDEEFF"}, Bytes: []byte("opaque")})
+	fs, skips = DetectKeys(File{Rel: "k/legacy.pem", Data: legacy, Kind: "keymaterial"})
+	if len(fs) != 1 || fs[0].Algorithm != "RSA" || len(skips) != 0 {
+		t.Fatalf("legacy: %+v %+v", fs, skips)
+	}
+}

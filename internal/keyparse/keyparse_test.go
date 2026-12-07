@@ -346,3 +346,36 @@ func TestNoPrivateBytesInErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestEncryptedPKCS8(t *testing.T) {
+	ki := one(t, pemOf("ENCRYPTED PRIVATE KEY", []byte("opaque ciphertext")))
+	if ki.Kind != KindPrivateKey || !ki.Encrypted || ki.Algorithm != "" {
+		t.Errorf("%+v", ki)
+	}
+}
+
+func TestDSAPrivateKeyBlock(t *testing.T) {
+	ki := one(t, pemOf("DSA PRIVATE KEY", []byte("not parsed")))
+	if ki.Kind != KindPrivateKey || ki.Algorithm != "DSA" || ki.Encrypted {
+		t.Errorf("%+v", ki)
+	}
+}
+
+func TestSSHCertificateLine(t *testing.T) {
+	_, caPriv, _ := ed25519.GenerateKey(rand.Reader)
+	signer, err := ssh.NewSignerFromKey(caPriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uk, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	upub, _ := ssh.NewPublicKey(&uk.PublicKey)
+	cert := &ssh.Certificate{Key: upub, CertType: ssh.UserCert, KeyId: "u", ValidPrincipals: []string{"u"}, ValidBefore: ssh.CertTimeInfinity}
+	if err := cert.SignCert(rand.Reader, signer); err != nil {
+		t.Fatal(err)
+	}
+	infos := ParseAuthorizedKeys(ssh.MarshalAuthorizedKey(cert))
+	if len(infos) != 1 || infos[0].Algorithm != "ECDSA" || infos[0].Curve != "P-384" ||
+		infos[0].Fingerprint != ssh.FingerprintSHA256(upub) {
+		t.Errorf("%+v", infos)
+	}
+}
