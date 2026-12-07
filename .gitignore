@@ -7,3 +7,4 @@
 .release.local
 .DS_Store
 !/docs/demo/*.cbom.json
+docs/superpowers/
