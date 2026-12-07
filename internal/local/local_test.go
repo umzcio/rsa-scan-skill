@@ -327,3 +327,23 @@ func TestScanSkipsStoresWhenRootsInjected(t *testing.T) {
 		t.Fatalf("injected roots must not read OS stores: %+v %+v", fs, cov)
 	}
 }
+
+func TestStoreCertsEvidenceCapped(t *testing.T) {
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: strings.Repeat("Long Example Name ", 20)},
+		NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour),
+	}
+	tpl.Subject.Organization = []string{strings.Repeat("Example Org ", 20)}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fds, _ := storeCerts("Example", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	if len(fds) != 1 {
+		t.Fatalf("findings %+v", fds)
+	}
+	if n := len([]rune(fds[0].Evidence)); n == 0 || n > 200 || !strings.Contains(fds[0].Evidence, "Long Example Name") {
+		t.Errorf("evidence (%d runes) %q", n, fds[0].Evidence)
+	}
+}

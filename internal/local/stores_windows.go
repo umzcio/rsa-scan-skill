@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/pem"
 	"errors"
+	"runtime"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -34,14 +35,14 @@ func scanStores(Options) ([]finding.Finding, finding.Coverage) {
 	s := &stores{}
 	for _, ws := range winStores {
 		data, err := readWinStore(ws)
-		switch {
-		case errors.Is(err, windows.ERROR_ACCESS_DENIED):
-			s.fail(ws.name, "needs-elevation", err.Error())
-		case err != nil:
-			s.fail(ws.name, "unreadable", err.Error())
-		default:
-			s.certs(ws.name, data, ws.control, ws.detector)
+		if err != nil {
+			reason, empty := winStoreFailure(err)
+			if !empty {
+				s.fail(ws.name, reason, err.Error())
+				continue
+			}
 		}
+		s.certs(ws.name, data, ws.control, ws.detector)
 	}
 	return s.findings, s.cov
 }
@@ -56,6 +57,9 @@ func readWinStore(ws winStore) ([]byte, error) {
 	}
 	flags := ws.location | windows.CERT_STORE_READONLY_FLAG | windows.CERT_STORE_OPEN_EXISTING_FLAG
 	h, err := windows.CertOpenStore(windows.CERT_STORE_PROV_SYSTEM_W, 0, 0, flags, uintptr(unsafe.Pointer(name)))
+	// CertOpenStore is a Go wrapper taking a uintptr, so the uintptr
+	// conversion does not keep name alive through the call by itself.
+	runtime.KeepAlive(name)
 	if err != nil {
 		return nil, err
 	}

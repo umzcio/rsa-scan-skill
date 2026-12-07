@@ -35,6 +35,7 @@ var runSecurity = func(args ...string) ([]byte, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), securityTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, securityPath, args...)
+	cmd.WaitDelay = time.Second // do not hang on pipes a killed child left open
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()

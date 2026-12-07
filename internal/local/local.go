@@ -89,7 +89,8 @@ func (s *stores) certs(name string, data []byte, control finding.Control, detect
 
 // storeCerts parses the CERTIFICATE blocks of a PEM stream into local
 // findings at Path "store:<name>". A store has no line numbers, so Evidence
-// is the certificate subject, which also keeps IDs stable across store order.
+// is the certificate subject (redacted and capped at 200 runes, like all
+// evidence), which also keeps IDs stable across store order.
 func storeCerts(name string, data []byte) ([]finding.Finding, []finding.Skip) {
 	path := "store:" + name
 	var out []finding.Finding
@@ -107,7 +108,7 @@ func storeCerts(name string, data []byte) ([]finding.Finding, []finding.Skip) {
 		skips = append(skips, sk...)
 		for _, fd := range fds {
 			fd.Surface, fd.Path, fd.Line = "local", path, 0
-			fd.Evidence = fd.Attrs["subject"]
+			fd.Evidence = finding.Redact(fd.Attrs["subject"])
 			if fd.Evidence == "" {
 				fd.Evidence = "certificate"
 			}
