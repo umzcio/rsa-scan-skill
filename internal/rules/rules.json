@@ -1,0 +1,344 @@
+{
+  "version": "2026.12.1",
+  "sources": [
+    {
+      "id": "nist-ir-8547",
+      "title": "NIST IR 8547, Transition to Post-Quantum Cryptography Standards (final)",
+      "publisher": "NIST",
+      "date": "2026-10-27",
+      "url": "https://doi.org/10.6028/NIST.IR.8547",
+      "retrieved": "primary"
+    },
+    {
+      "id": "nsa-cnsa2-algorithms",
+      "title": "Announcing the Commercial National Security Algorithm Suite 2.0",
+      "publisher": "NSA",
+      "date": "2022-09-07",
+      "url": "https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF",
+      "retrieved": "secondary",
+      "note": "Primary PDF refused automated fetch (HTTP 403); content taken from secondary sources listed in docs/rules-sources.md."
+    },
+    {
+      "id": "nsa-cnsa2-faq",
+      "title": "The Commercial National Security Algorithm Suite 2.0 and Quantum Computing FAQ (v2.1)",
+      "publisher": "NSA",
+      "date": "2024-12",
+      "url": "https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF",
+      "retrieved": "secondary",
+      "note": "Primary PDF refused automated fetch (HTTP 403); per-category dates taken from secondary sources listed in docs/rules-sources.md."
+    },
+    {
+      "id": "nsa-pp-26-4956",
+      "title": "Immediate Actions to Push Toward Post-Quantum (PP-26-4956)",
+      "publisher": "NSA",
+      "date": "2026-12-02",
+      "url": "https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF",
+      "retrieved": "secondary",
+      "note": "Primary PDF refused automated fetch (HTTP 403); advisory text quoted from secondary sources listed in docs/rules-sources.md."
+    }
+  ],
+  "general": {
+    "weakTodayFailsBy": [2030],
+    "sources": ["nist-ir-8547"]
+  },
+  "algorithms": [
+    {
+      "name": "RSA",
+      "description": "RSA signatures, certificates and key transport. Quantum vulnerable; NIST deprecates it after 2030 and disallows it after 2035. Moduli under 2048 bits are weak today.",
+      "quantumVulnerable": true,
+      "weakToday": ["keySize<2048"],
+      "general": {"failsBy": [2030, 2035]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {
+          "key-exchange": "ML-KEM-768, or hybrid X25519MLKEM768 in TLS 1.3",
+          "default": "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)"
+        },
+        "cnsa2": {
+          "key-exchange": "ML-KEM-1024, or hybrid SecP384r1MLKEM1024 in TLS 1.3",
+          "default": "ML-DSA-87; LMS or XMSS for software and firmware signing"
+        }
+      },
+      "sources": ["nist-ir-8547"]
+    },
+    {
+      "name": "ECDSA",
+      "description": "Elliptic-curve signatures. Quantum vulnerable; NIST deprecates it after 2030 and disallows it after 2035. The NSA inventory advisory flags curves other than P-384 and P-521.",
+      "quantumVulnerable": true,
+      "general": {"failsBy": [2030, 2035]},
+      "cnsa2": {"pass": false, "passIf": ["curve==P-384|P-521"]},
+      "extraSources": [{"when": "curve!=P-384|P-521", "sources": ["nsa-pp-26-4956"]}],
+      "replacement": {
+        "general": {"default": "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)"},
+        "cnsa2": {"default": "ML-DSA-87; LMS or XMSS for software and firmware signing"}
+      },
+      "sources": ["nist-ir-8547"]
+    },
+    {
+      "name": "EdDSA",
+      "description": "Edwards-curve signatures (Ed25519, Ed448). Quantum vulnerable; NIST deprecates it after 2030 and disallows it after 2035. Flagged for inventory by the NSA December 2026 advisory.",
+      "quantumVulnerable": true,
+      "general": {"failsBy": [2030, 2035]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {"default": "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)"},
+        "cnsa2": {"default": "ML-DSA-87; LMS or XMSS for software and firmware signing"}
+      },
+      "sources": ["nist-ir-8547", "nsa-pp-26-4956"]
+    },
+    {
+      "name": "DSA",
+      "description": "Finite-field DSA signatures. Quantum vulnerable; flagged for inventory by the NSA December 2026 advisory.",
+      "quantumVulnerable": true,
+      "general": {"failsBy": [2030, 2035]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {"default": "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)"},
+        "cnsa2": {"default": "ML-DSA-87; LMS or XMSS for software and firmware signing"}
+      },
+      "sources": ["nist-ir-8547", "nsa-pp-26-4956"]
+    },
+    {
+      "name": "ECDH",
+      "description": "Elliptic-curve Diffie-Hellman key exchange. Quantum vulnerable and exposed to harvest-now-decrypt-later collection; NIST deprecates it after 2030 and disallows it after 2035. The NSA inventory advisory flags curves other than P-384 and P-521.",
+      "quantumVulnerable": true,
+      "general": {"failsBy": [2030, 2035]},
+      "cnsa2": {"pass": false, "passIf": ["curve==P-384|P-521"]},
+      "extraSources": [{"when": "curve!=P-384|P-521", "sources": ["nsa-pp-26-4956"]}],
+      "replacement": {
+        "general": {"default": "ML-KEM-768, or hybrid X25519MLKEM768 in TLS 1.3"},
+        "cnsa2": {"default": "ML-KEM-1024, or hybrid SecP384r1MLKEM1024 in TLS 1.3"}
+      },
+      "sources": ["nist-ir-8547"]
+    },
+    {
+      "name": "X25519",
+      "description": "X25519 key exchange without a post-quantum component. Quantum vulnerable and exposed to harvest-now-decrypt-later collection; NIST deprecates it after 2030 and disallows it after 2035. Flagged for inventory by the NSA December 2026 advisory.",
+      "quantumVulnerable": true,
+      "general": {"failsBy": [2030, 2035]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {"default": "Hybrid X25519MLKEM768 in TLS 1.3, or ML-KEM-768"},
+        "cnsa2": {"default": "ML-KEM-1024, or hybrid SecP384r1MLKEM1024 in TLS 1.3"}
+      },
+      "sources": ["nist-ir-8547", "nsa-pp-26-4956"]
+    },
+    {
+      "name": "DH",
+      "description": "Finite-field Diffie-Hellman key exchange. Quantum vulnerable and exposed to harvest-now-decrypt-later collection; NIST deprecates it after 2030 and disallows it after 2035.",
+      "quantumVulnerable": true,
+      "general": {"failsBy": [2030, 2035]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {"default": "ML-KEM-768, or hybrid X25519MLKEM768 in TLS 1.3"},
+        "cnsa2": {"default": "ML-KEM-1024, or hybrid SecP384r1MLKEM1024 in TLS 1.3"}
+      },
+      "sources": ["nist-ir-8547", "nsa-pp-26-4956"]
+    },
+    {
+      "name": "X25519MLKEM768",
+      "description": "Hybrid X25519 + ML-KEM-768 key exchange (TLS 1.3). Quantum resistant while ML-KEM-768 holds. Accepted under NIST guidance; not a CNSA 2.0 parameter set.",
+      "quantumVulnerable": false,
+      "general": {"pass": true},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "cnsa2": {"default": "Hybrid SecP384r1MLKEM1024 in TLS 1.3, or ML-KEM-1024"}
+      },
+      "sources": ["nist-ir-8547", "nsa-cnsa2-algorithms"]
+    },
+    {
+      "name": "SecP384r1MLKEM1024",
+      "description": "Hybrid P-384 + ML-KEM-1024 key exchange (TLS 1.3). Quantum resistant; contains the CNSA 2.0 key-establishment algorithm.",
+      "quantumVulnerable": false,
+      "general": {"pass": true},
+      "cnsa2": {"pass": true},
+      "replacement": {},
+      "sources": ["nist-ir-8547", "nsa-cnsa2-algorithms", "nsa-cnsa2-faq"]
+    },
+    {
+      "name": "ML-KEM",
+      "description": "ML-KEM (FIPS 203) key encapsulation. Quantum resistant. CNSA 2.0 accepts only ML-KEM-1024.",
+      "quantumVulnerable": false,
+      "general": {"pass": true},
+      "cnsa2": {"pass": false, "passIf": ["keySize==1024", "paramSet==ML-KEM-1024"]},
+      "replacement": {
+        "cnsa2": {"default": "ML-KEM-1024"}
+      },
+      "sources": ["nist-ir-8547", "nsa-cnsa2-algorithms"]
+    },
+    {
+      "name": "ML-DSA",
+      "description": "ML-DSA (FIPS 204) signatures. Quantum resistant. CNSA 2.0 accepts only ML-DSA-87.",
+      "quantumVulnerable": false,
+      "general": {"pass": true},
+      "cnsa2": {"pass": false, "passIf": ["keySize==87", "paramSet==ML-DSA-87"]},
+      "replacement": {
+        "cnsa2": {"default": "ML-DSA-87"}
+      },
+      "sources": ["nist-ir-8547", "nsa-cnsa2-algorithms"]
+    },
+    {
+      "name": "SLH-DSA",
+      "description": "SLH-DSA (FIPS 205) stateless hash-based signatures. Quantum resistant. Not part of CNSA 2.0, which uses ML-DSA-87, and LMS or XMSS for software and firmware signing.",
+      "quantumVulnerable": false,
+      "general": {"pass": true},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "cnsa2": {"default": "ML-DSA-87; LMS or XMSS for software and firmware signing"}
+      },
+      "sources": ["nist-ir-8547", "nsa-cnsa2-algorithms"]
+    },
+    {
+      "name": "AES",
+      "description": "AES block cipher. Not materially affected by known quantum attacks at 128 bits and above. CNSA 2.0 requires AES-256.",
+      "quantumVulnerable": false,
+      "general": {"pass": true},
+      "cnsa2": {"pass": false, "passIf": ["keySize>=256"]},
+      "replacement": {
+        "cnsa2": {"default": "AES-256"}
+      },
+      "sources": ["nist-ir-8547", "nsa-cnsa2-algorithms"]
+    },
+    {
+      "name": "MD5",
+      "description": "MD5 hash. Weak today: collisions are practical. Not acceptable for signatures or integrity.",
+      "quantumVulnerable": false,
+      "weakToday": ["always"],
+      "general": {"failsBy": [2030]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {"default": "SHA-256 or stronger"},
+        "cnsa2": {"default": "SHA-384 or SHA-512"}
+      },
+      "sources": ["nist-ir-8547"]
+    },
+    {
+      "name": "SHA-1",
+      "description": "SHA-1 hash. Weak today: NIST deprecates it for all remaining uses and disallows it in FIPS-validated modules after 2030.",
+      "quantumVulnerable": false,
+      "weakToday": ["always"],
+      "general": {"failsBy": [2030]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {"default": "SHA-256 or stronger"},
+        "cnsa2": {"default": "SHA-384 or SHA-512"}
+      },
+      "sources": ["nist-ir-8547"]
+    },
+    {
+      "name": "3DES",
+      "description": "Triple DES block cipher. Weak today: 64-bit block and at most 112-bit security.",
+      "quantumVulnerable": false,
+      "weakToday": ["always"],
+      "general": {"failsBy": [2030]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {"default": "AES-128-GCM or AES-256-GCM"},
+        "cnsa2": {"default": "AES-256"}
+      },
+      "sources": ["nist-ir-8547"]
+    },
+    {
+      "name": "RC4",
+      "description": "RC4 stream cipher. Weak today: keystream biases allow plaintext recovery.",
+      "quantumVulnerable": false,
+      "weakToday": ["always"],
+      "general": {"failsBy": [2030]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {"default": "AES-128-GCM, AES-256-GCM or ChaCha20-Poly1305"},
+        "cnsa2": {"default": "AES-256"}
+      },
+      "sources": ["nist-ir-8547"]
+    },
+    {
+      "name": "TLS1.0",
+      "description": "TLS 1.0 accepted. Weak today, and it cannot negotiate post-quantum key exchange; federal systems must support TLS 1.3 by 2 January 2030.",
+      "quantumVulnerable": false,
+      "weakToday": ["always"],
+      "general": {"failsBy": [2030]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {"default": "TLS 1.3 with hybrid X25519MLKEM768 key exchange"},
+        "cnsa2": {"default": "TLS 1.3 with ML-KEM-1024 or hybrid SecP384r1MLKEM1024 key exchange"}
+      },
+      "sources": ["nist-ir-8547"]
+    },
+    {
+      "name": "TLS1.1",
+      "description": "TLS 1.1 accepted. Weak today, and it cannot negotiate post-quantum key exchange; federal systems must support TLS 1.3 by 2 January 2030.",
+      "quantumVulnerable": false,
+      "weakToday": ["always"],
+      "general": {"failsBy": [2030]},
+      "cnsa2": {"pass": false},
+      "replacement": {
+        "general": {"default": "TLS 1.3 with hybrid X25519MLKEM768 key exchange"},
+        "cnsa2": {"default": "TLS 1.3 with ML-KEM-1024 or hybrid SecP384r1MLKEM1024 key exchange"}
+      },
+      "sources": ["nist-ir-8547"]
+    }
+  ],
+  "weakSignatureHashes": {
+    "attr": "sigAlgorithm",
+    "contains": ["md5", "sha1"],
+    "description": "A certificate or signature that uses MD5 or SHA-1 as its hash is weak today, whatever its key algorithm.",
+    "replacement": {
+      "general": "Re-issue with a SHA-256 or stronger signature hash",
+      "cnsa2": "Re-issue with ML-DSA-87 (SHA-384 or SHA-512 where a hash is chosen)"
+    },
+    "sources": ["nist-ir-8547"]
+  },
+  "longLived": {
+    "detectorContains": ["codesign", "firmware"],
+    "attrs": {"isCA": "true"},
+    "description": "Signatures that are hard to replace once deployed: certificate authorities, code signing and firmware signing.",
+    "sources": ["nsa-pp-26-4956"]
+  },
+  "cnsa2": {
+    "sources": ["nsa-cnsa2-algorithms", "nsa-cnsa2-faq"],
+    "categories": [
+      {"id": "signing", "description": "Software and firmware signing", "supportPreferBy": 2025, "exclusiveBy": 2030},
+      {"id": "web", "description": "Web browsers, servers and cloud services", "supportPreferBy": 2025, "exclusiveBy": 2033},
+      {"id": "network", "description": "Traditional networking equipment (VPNs, routers)", "supportPreferBy": 2026, "exclusiveBy": 2030},
+      {"id": "os", "description": "Operating systems", "supportPreferBy": 2027, "exclusiveBy": 2033},
+      {"id": "other", "description": "Niche equipment, custom applications and legacy equipment", "supportPreferBy": 0, "exclusiveBy": 2033}
+    ],
+    "mapping": [
+      {"detectorContains": "codesign", "category": "signing"},
+      {"detectorContains": "firmware", "category": "signing"},
+      {"detectorPrefix": "live.tls.", "category": "web"},
+      {"detectorPrefix": "live.ssh.", "category": "network"},
+      {"detectorPrefix": "local.ssh.", "category": "network"},
+      {"detectorPrefix": "local.truststore", "category": "os"},
+      {"detectorPrefix": "code.config.", "detectorContains": "vpn", "category": "network"},
+      {"detectorPrefix": "code.config.", "detectorContains": "ipsec", "category": "network"},
+      {"detectorPrefix": "code.config.", "detectorContains": "wireguard", "category": "network"},
+      {"detectorPrefix": "code.config.", "detectorContains": "ssh", "category": "network"},
+      {"detectorPrefix": "code.config.", "detectorContains": "tls", "category": "web"},
+      {"detectorPrefix": "code.config.", "detectorContains": "nginx", "category": "web"},
+      {"detectorPrefix": "code.config.", "detectorContains": "apache", "category": "web"},
+      {"detectorPrefix": "code.config.", "detectorContains": "httpd", "category": "web"},
+      {"detectorPrefix": "code.config.", "detectorContains": "haproxy", "category": "web"},
+      {"detectorPrefix": "code.config.", "detectorContains": "caddy", "category": "web"}
+    ],
+    "defaultCategory": "other",
+    "procurementNote": {
+      "date": "2027-01-01",
+      "text": "From 1 January 2027, new acquisitions for national security systems must support CNSA 2.0 algorithms unless an exception is noted. This applies to purchases, which a scan cannot see, so it is a procurement note and not a deadline counted against findings.",
+      "sources": ["nsa-cnsa2-faq", "nsa-pp-26-4956"]
+    }
+  },
+  "severity": [
+    {"severity": "info", "description": "Operating-system trust-store roots: inventory only; the OS vendor ships replacements.", "detectorPrefix": "local.truststore"},
+    {"severity": "info", "description": "Algorithms that pass under the active profile and are not quantum vulnerable.", "passes": true, "quantumVulnerable": false},
+    {"severity": "low", "description": "Vendor- or CA-controlled items are capped at low.", "controlNot": "you"},
+    {"severity": "low", "description": "Dependencies and configuration mentions.", "use": ["dependency", "config"]},
+    {"severity": "low", "description": "Dependencies found by the dependency detectors.", "detectorPrefix": "code.dep."},
+    {"severity": "critical", "description": "Quantum-vulnerable key exchange or encryption that you control (harvest-now-decrypt-later risk).", "quantumVulnerable": true, "use": ["key-exchange", "encryption"]},
+    {"severity": "high", "description": "Weak today: MD5, SHA-1, RC4, 3DES, RSA under 2048 bits, TLS below 1.2.", "weakToday": true},
+    {"severity": "high", "description": "Long-lived quantum-vulnerable signatures that you control: certificate authorities, code signing, firmware.", "quantumVulnerable": true, "longLived": true},
+    {"severity": "medium", "description": "Other quantum-vulnerable signatures, certificates and keys that you control.", "quantumVulnerable": true},
+    {"severity": "medium", "description": "Not acceptable under the active profile (for example, a hybrid without a CNSA 2.0 parameter set under cnsa2).", "known": true, "passes": false},
+    {"severity": "low", "description": "Everything else."}
+  ]
+}
