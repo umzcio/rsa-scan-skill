@@ -1,0 +1,98 @@
+# Reading the inventory and the report
+
+## Files
+
+| File | What it is |
+|---|---|
+| `inventory.cbom.json` | Raw scanner output, CycloneDX 1.6 CBOM. Never edit it: baselines compare CBOMs. |
+| `inventory-elevated.cbom.json` | Same scan, run elevated by the admin. When it exists, it replaces `inventory.cbom.json` for everything that follows. |
+| `review.json` | Your review sidecar (`references/review-format.md`). |
+| `report.html` | Rendered report: one offline file, no network requests. |
+
+`report` classifies at render time from the CBOM plus the built-in rules, so
+the same CBOM can be re-rendered with a review, a baseline or the other
+profile at any time.
+
+## Getting the data into chat
+
+The report embeds its full data model (findings already classified and sorted
+critical-first, plus coverage) in `<script id="data" type="application/json">`.
+Read it with this, rather than the HTML or the CBOM by hand (the second
+argument is how many findings to list, or `all`):
+
+```sh
+python3 - <report.html> 5 <<'PY'
+import json, re, sys, collections
+html = open(sys.argv[1], encoding="utf-8").read()
+m = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.S).group(1))
+n = len(m["rows"]) if sys.argv[2] == "all" else int(sys.argv[2])
+print("profile", m["profile"], "| counts", m["counts"], "| fails by", m["failsBy"], "| vendor", m["vendorCount"])
+for r in m["rows"][:n]:
+    loc = r["path"] + (":%d" % r["line"] if r.get("line") else "")
+    size = r.get("curve") or r.get("keySize") or ""
+    rv = r["review"].get("status") or ""
+    print(f'{r["id"]}  {r["severity"]:8} {r["surface"]:5} {loc}  {r["algorithm"]} {size} {r["use"]} [{r["control"]}] {r["detector"]} {rv} | {r["evidence"][:100]}')
+delta = collections.Counter(r.get("delta") or "-" for r in m["rows"])
+print("false positives:", len(m["falsePositives"]), "| since baseline:", f'fixed {len(m["fixed"] or [])}, new {delta["new"]}, unchanged {delta["unchanged"]}' if m["hasBaseline"] else "n/a")
+cov = m["scan"]["coverage"]
+by = collections.defaultdict(list)
+for s in cov["skipped"]:
+    by[s["reason"]].append(s["path"])
+print("coverage: files read", cov["filesRead"], "| targets ok", cov["targetsOK"])
+for reason, paths in sorted(by.items()):
+    print(f"  skipped {reason}: {len(paths)}  e.g. {', '.join(paths[:3])}")
+PY
+```
+
+No `python3` (common on Windows)? Use PowerShell:
+`$m = ([regex]::Match((Get-Content -Raw report.html), '(?s)<script id="data" type="application/json">(.*?)</script>').Groups[1].Value | ConvertFrom-Json)`,
+then `$m.rows | Select-Object -First 5 id,severity,surface,path,line,algorithm,use`
+and `$m.scan.coverage.skipped | Group-Object reason`.
+
+For a large inventory, list `all` into a file in the output folder and read it
+in parts rather than pasting hundreds of rows into chat.
+
+Row fields: `id` (stable finding ID, the key in `review.json`), `surface`
+(code/local/live), `path` (relative to the code root; absolute for local;
+`host:port` for live; `store:<name>` for OS stores), `line`, `algorithm`,
+`keySize`, `curve`, `use`, `control` (you/vendor/ca), `detector`, `evidence`
+(already redacted), `attrs` (certificate subject, issuer, notAfter, …),
+`severity`, `failsBy`, `replacement`, `note`, `cnsaCategory`, `review`, and
+`delta` (new/unchanged, with a baseline).
+
+## Coverage: what was not looked at
+
+A report with few findings means nothing without its coverage. Always say what
+was skipped. Reasons are a closed set:
+
+| Reason | Meaning | What to tell the admin |
+|---|---|---|
+| `needs-elevation` | Permission denied (e.g. `/etc/ssh` host keys, System keychain, LocalMachine store) | Give the elevated command (SKILL.md step 2). |
+| `encrypted` | Encrypted key or PKCS#12; algorithm from the header only | Size unknown; fine for inventory. Don't ask for the passphrase. |
+| `unreadable` | Other read error | Name the paths. |
+| `excluded-dir` | `node_modules`, `vendor`, build output… skipped by default | Offer `--include-vendored` if dependencies' own crypto matters. |
+| `type-not-claimed`, `binary`, `too-large`, `symlink` | Not a file type the scanner reads | Usually fine; mention counts only. |
+| `malformed` | Looked like key/cert material but didn't parse | Name the paths. |
+| `unreachable`, `refused`, `timeout` | Live target not scanned | Check the host name/port, or that it's up. |
+| `not-detectable-v1` | Something Go's TLS client can't test (e.g. finite-field DHE suites, SSLv3) | A known blind spot; another tool is needed if it matters. |
+| `not-testable-this-build` | A probe this build can't run | Rebuild with a newer Go. |
+
+## Summarizing in chat
+
+After opening the report, give the admin, in this order:
+
+1. One line of scope and totals: surfaces, profile, counts by severity,
+   "fails by" counts, vendor-controlled count.
+2. The **top 5** findings (the first five rows): severity, where
+   (`path:line` or `host:port`), what (algorithm, size, use), and the
+   replacement, one line each. Group identical items ("3 nginx vhosts prefer
+   X25519 without a PQ hybrid") so five lines cover more ground.
+3. **Coverage gaps:** every skip reason other than the routine ones, with
+   counts and examples; say plainly what the totals do not include.
+4. One line on what comes next (the plan).
+
+## Opening the report
+
+- macOS: `open <report.html>`
+- Linux: `xdg-open <report.html>`
+- Windows: `start "" "<report.html>"` (cmd), or `Start-Process <report.html>` (PowerShell)
