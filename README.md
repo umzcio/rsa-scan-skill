@@ -389,12 +389,6 @@ and a `SHA256SUMS` file. Publishing is a separate, manual step:
 gh release create vX.Y.Z dist/rsa-scan-vX.Y.Z/*
 ```
 
-### Before making this repository public
-
-- Enable private vulnerability reporting (Settings → Code security), which
-  [SECURITY.md](SECURITY.md) relies on.
-- Confirm the test workflow (`.github/workflows/test.yml`) is green on the
-  macOS, Windows and Linux runners.
 
 ## Contributing
 
