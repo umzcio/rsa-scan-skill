@@ -24,7 +24,7 @@ const (
 
 // Options tune a walk.
 type Options struct {
-	IncludeVendored bool  // descend into node_modules, vendor, build output, etc. (.git is never scanned)
+	IncludeVendored bool  // descend into node_modules, vendor, build output, etc. (.git and rsa-scan-output are never scanned)
 	MaxFileSize     int64 // 0 means DefaultMaxFileSize
 }
 
@@ -195,7 +195,7 @@ func Walk(root string, opt Options, visit func(File)) finding.Coverage {
 		case d.Type()&fs.ModeSymlink != 0:
 			skip(rel, "symlink", "not followed")
 		case d.IsDir():
-			if excludedDirs[d.Name()] && (!opt.IncludeVendored || d.Name() == ".git") {
+			if excludedDirs[d.Name()] && (!opt.IncludeVendored || d.Name() == ".git" || d.Name() == "rsa-scan-output") {
 				skip(rel, "excluded-dir", "")
 				return fs.SkipDir
 			}

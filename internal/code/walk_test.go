@@ -328,4 +328,11 @@ func TestWalkExcludesOwnOutput(t *testing.T) {
 	if s, ok := skipFor(cov, "rsa-scan-output"); !ok || s.Reason != "excluded-dir" {
 		t.Errorf("skip = %+v, %v", s, ok)
 	}
+	files, _, cov = collect(root, Options{IncludeVendored: true})
+	if _, ok := files["rsa-scan-output/2026-12-06/inventory.cbom.json"]; ok {
+		t.Error("own output visited with IncludeVendored")
+	}
+	if s, ok := skipFor(cov, "rsa-scan-output"); !ok || s.Reason != "excluded-dir" {
+		t.Errorf("IncludeVendored skip = %+v, %v", s, ok)
+	}
 }
