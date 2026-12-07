@@ -45,6 +45,7 @@ func TestClassify(t *testing.T) {
 		failsBy   []int
 		category  string
 		hasSource string // optional
+		note      string // checked when non-empty; otherwise Note must be empty
 	}{
 		{
 			name: "RSA-2048 certificate you general",
@@ -94,9 +95,37 @@ func TestClassify(t *testing.T) {
 			p:    General, sev: Medium, qv: true, failsBy: []int{2030, 2035},
 		},
 		{
-			name: "ECDH P-384 cnsa2 passes as interim but still has a deadline",
+			// R9: CNSA 1.0 algorithms do not pass cnsa2; they carry an interim note.
+			name: "ECDH P-384 cnsa2 is CNSA 1.0 interim only",
 			f:    finding.Finding{Algorithm: "ECDH", Curve: "P-384", Use: "key-exchange", Control: "you", Detector: "live.tls.kex"},
-			p:    CNSA2, sev: Critical, passes: true, qv: true, failsBy: []int{2033}, category: "web",
+			p:    CNSA2, sev: Critical, qv: true, failsBy: []int{2033}, category: "web",
+			note: "CNSA 1.0 interim — allowed until 2033",
+		},
+		{
+			name: "RSA-3072 cnsa2 is CNSA 1.0 interim only",
+			f:    finding.Finding{Algorithm: "RSA", KeySize: 3072, Use: "certificate", Control: "you", Detector: "live.ssh.hostkey"},
+			p:    CNSA2, sev: Medium, qv: true, failsBy: []int{2030}, category: "network",
+			note: "CNSA 1.0 interim — allowed until 2030",
+		},
+		{
+			name: "RSA-2048 cnsa2 has no interim note",
+			f:    finding.Finding{Algorithm: "RSA", KeySize: 2048, Use: "certificate", Control: "you", Detector: "live.tls.cert"},
+			p:    CNSA2, sev: Medium, qv: true, failsBy: []int{2033}, category: "web",
+		},
+		{
+			name: "ECDSA P-384 general has no interim note",
+			f:    finding.Finding{Algorithm: "ECDSA", Curve: "P-384", Use: "signature", Control: "you", Detector: "live.tls.cert"},
+			p:    General, sev: Medium, qv: true, failsBy: []int{2030, 2035},
+		},
+		{
+			name: "LMS signing passes cnsa2",
+			f:    finding.Finding{Algorithm: "LMS", Use: "signature", Control: "you", Detector: "local.keychain.codesign"},
+			p:    CNSA2, sev: Info, passes: true, category: "signing",
+		},
+		{
+			name: "XMSS signing passes general",
+			f:    finding.Finding{Algorithm: "XMSS", Use: "signature", Control: "you", Detector: "code.go.firmware-sign"},
+			p:    General, sev: Info, passes: true,
 		},
 		{
 			name: "Ed25519 SSH host key",
@@ -112,6 +141,7 @@ func TestClassify(t *testing.T) {
 			name: "RSA codesign under cnsa2 maps to signing",
 			f:    finding.Finding{Algorithm: "RSA", KeySize: 3072, Use: "signature", Control: "you", Detector: "local.keychain.codesign"},
 			p:    CNSA2, sev: High, qv: true, failsBy: []int{2030}, category: "signing",
+			note: "CNSA 1.0 interim — allowed until 2030",
 		},
 		{
 			name: "CA certificate is long-lived",
@@ -204,6 +234,9 @@ func TestClassify(t *testing.T) {
 			}
 			if c.CNSACategory != tt.category {
 				t.Errorf("CNSACategory = %q, want %q", c.CNSACategory, tt.category)
+			}
+			if c.Note != tt.note {
+				t.Errorf("Note = %q, want %q", c.Note, tt.note)
 			}
 			if tt.hasSource != "" && !slices.Contains(c.Sources, tt.hasSource) {
 				t.Errorf("Sources = %v, want to contain %q", c.Sources, tt.hasSource)

@@ -49,6 +49,7 @@ type Classification struct {
 	CNSACategory      string // cnsa2 only: "web" | "network" | "signing" | "os" | "other"
 	Replacement       string
 	Sources           []string // source IDs from rules.json
+	Note              string   // cnsa2: "CNSA 1.0 interim — allowed until <category year>" for CNSA 1.0 algorithms
 }
 
 // Source is one document the rules are drawn from.
@@ -64,9 +65,12 @@ type Source struct {
 
 // ProfileRule is an algorithm's verdict under one profile.
 type ProfileRule struct {
-	Pass    bool     `json:"pass,omitempty"`
-	PassIf  []string `json:"passIf,omitempty"`  // conditions; any match passes
-	FailsBy []int    `json:"failsBy,omitempty"` // general only; cnsa2 years come from categories
+	Pass   bool     `json:"pass,omitempty"`
+	PassIf []string `json:"passIf,omitempty"` // conditions; any match passes
+	// InterimIf (cnsa2 only): conditions under which a non-passing algorithm
+	// is a CNSA 1.0 interim algorithm, allowed until the category year.
+	InterimIf []string `json:"interimIf,omitempty"`
+	FailsBy   []int    `json:"failsBy,omitempty"` // general only; cnsa2 years come from categories
 }
 
 // ConditionalSources adds source IDs when a condition holds.
@@ -140,6 +144,7 @@ type CNSA2Table struct {
 	Categories      []Category      `json:"categories"`
 	Mapping         []CategoryMatch `json:"mapping"`
 	DefaultCategory string          `json:"defaultCategory"`
+	InterimNote     string          `json:"interimNote"` // "{year}" is replaced by the category's exclusive-use year
 	ProcurementNote ProcurementNote `json:"procurementNote"`
 }
 
@@ -261,6 +266,9 @@ func (r *Rules) Classify(f finding.Finding, p Profile) Classification {
 		c.CNSACategory = cat.ID
 		if needsWork {
 			c.FailsBy = []int{cat.ExclusiveBy}
+		}
+		if a != nil && !c.Passes && !c.WeakToday && r.anyCond(a.CNSA2.InterimIf, f) {
+			c.Note = strings.ReplaceAll(r.CNSA2.InterimNote, "{year}", strconv.Itoa(cat.ExclusiveBy))
 		}
 		c.Sources = append(c.Sources, r.CNSA2.Sources...)
 	}
@@ -504,12 +512,18 @@ func (r *Rules) validate() error {
 		if len(a.CNSA2.FailsBy) > 0 {
 			return fmt.Errorf("%s: cnsa2 years come from categories, not failsBy", a.Name)
 		}
+		if len(a.General.InterimIf) > 0 {
+			return fmt.Errorf("%s: interimIf is cnsa2 only", a.Name)
+		}
+		if len(a.CNSA2.InterimIf) > 0 && !strings.Contains(r.CNSA2.InterimNote, "{year}") {
+			return fmt.Errorf("%s: interimIf needs a cnsa2.interimNote containing {year}", a.Name)
+		}
 		for p := range a.Replacement {
 			if p != General && p != CNSA2 {
 				return fmt.Errorf("%s: replacement for unknown profile %q", a.Name, p)
 			}
 		}
-		conds := slices.Concat(a.WeakToday, a.General.PassIf, a.CNSA2.PassIf)
+		conds := slices.Concat(a.WeakToday, a.General.PassIf, a.CNSA2.PassIf, a.CNSA2.InterimIf)
 		for _, es := range a.ExtraSources {
 			conds = append(conds, es.When)
 			if err := checkSources(a.Name, es.Sources); err != nil {

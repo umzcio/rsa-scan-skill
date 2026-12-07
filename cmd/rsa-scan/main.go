@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"rsascan/internal/rules"
@@ -49,7 +50,8 @@ type ruleView struct {
 	WeakToday         []string          `json:"weakToday,omitempty"`
 	Pass              bool              `json:"pass"`
 	PassIf            []string          `json:"passIf,omitempty"`
-	FailsBy           []int             `json:"failsBy,omitempty"` // general only
+	InterimIf         []string          `json:"interimIf,omitempty"` // cnsa2 only
+	FailsBy           []int             `json:"failsBy,omitempty"`   // general only
 	Replacement       map[string]string `json:"replacement,omitempty"`
 	Sources           []rules.Source    `json:"sources"`
 	SourcesIf         []condSourcesView `json:"sourcesIf,omitempty"`
@@ -86,7 +88,7 @@ func runRules(args []string, stdout, stderr io.Writer) int {
 			pr = a.CNSA2
 		}
 		v := ruleView{Name: a.Name, Description: a.Description, QuantumVulnerable: a.QuantumVulnerable,
-			WeakToday: a.WeakToday, Pass: pr.Pass, PassIf: pr.PassIf, FailsBy: pr.FailsBy,
+			WeakToday: a.WeakToday, Pass: pr.Pass, PassIf: pr.PassIf, InterimIf: pr.InterimIf, FailsBy: pr.FailsBy,
 			Replacement: a.Replacement[p]}
 		for _, id := range a.Sources {
 			v.Sources = append(v.Sources, *r.Source(id))
@@ -148,7 +150,13 @@ func runRules(args []string, stdout, stderr io.Writer) int {
 		if v.QuantumVulnerable {
 			fmt.Fprint(stdout, "; quantum vulnerable")
 		}
-		if len(v.WeakToday) > 0 {
+		if len(v.InterimIf) > 0 {
+			fmt.Fprintf(stdout, "; CNSA 1.0 interim if %s", strings.Join(v.InterimIf, " or "))
+		}
+		switch {
+		case slices.Contains(v.WeakToday, "always"):
+			fmt.Fprint(stdout, "; weak today")
+		case len(v.WeakToday) > 0:
 			fmt.Fprintf(stdout, "; weak today if %s", strings.Join(v.WeakToday, " or "))
 		}
 		if len(v.FailsBy) > 0 {

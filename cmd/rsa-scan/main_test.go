@@ -62,6 +62,8 @@ func TestRulesSubcommand(t *testing.T) {
 		"Immediate Actions to Push Toward Post-Quantum (PP-26-4956)", "2026-12-02",
 		"web", "2033", "procurement note", "2027-01-01",
 		"X25519MLKEM768", "SecP384r1MLKEM1024",
+		"CNSA 1.0 interim if curve==P-384|P-521", "CNSA 1.0 interim if keySize>=3072",
+		"LMS", "XMSS",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout missing %q:\n%s", want, out)

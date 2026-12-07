@@ -136,18 +136,21 @@ NSA advisory):
 - "SLH-DSA (formerly SPHINCS+)" is the most significant exclusion"
 
 How the rules use it (`cnsa2` profile): only ML-KEM-1024, ML-DSA-87,
-SecP384r1MLKEM1024 (hybrid containing ML-KEM-1024), AES-256 and, as an
-interim CNSA 1.0 algorithm, ECDH/ECDSA on P-384/P-521 pass. ML-KEM-512/768,
-ML-DSA-44/65, X25519MLKEM768 and SLH-DSA do not pass.
+SecP384r1MLKEM1024 (hybrid containing ML-KEM-1024), LMS, XMSS and AES-256
+pass. ML-KEM-512/768, ML-DSA-44/65, X25519MLKEM768 and SLH-DSA do not pass.
+ECDH/ECDSA on P-384/P-521 and RSA ≥ 3072 (CNSA 1.0) do not pass either; they
+carry the note "CNSA 1.0 interim — allowed until <category year>" (controller
+ruling R9).
 
 Differences from spec:
 
 1. **SLH-DSA is not a CNSA 2.0 algorithm.** The project's global constraints
    list SLH-DSA as passing under `cnsa2`; per the sources it does not.
    `rules.json` sets `cnsa2.pass = false` for SLH-DSA (it still passes under
-   `general`). LMS/XMSS are the CNSA 2.0 hash-based signatures, and only for
-   software/firmware signing. They are not in the finding package's canonical
-   algorithm names, so they have no rule entry yet.
+   `general`; controller ruling R8). LMS/XMSS are the CNSA 2.0 hash-based
+   signatures, for software/firmware signing; they are not yet in the finding
+   package's canonical names, but `rules.json` has entries so they pass under
+   both profiles if a finding ever carries them.
 
 ---
 
@@ -194,16 +197,14 @@ Differences from spec:
    be exclusive by 2033." The category table is more specific: signing and
    networking are exclusive by **2030**; web, OS, niche and custom/legacy by
    **2033**. The rules use the per-category years.
-2. **P-384/P-521 under `cnsa2`.** CNSA 2.0 itself lists no elliptic-curve
-   algorithms; P-384/P-521 ECDH/ECDSA are CNSA 1.0. The spec and global
-   constraints say they pass under `cnsa2`, and PP-26-4956 (below) does not
-   flag them. The rules keep `Passes = true` for them but, because they are
-   still quantum vulnerable and CNSA 2.0 requires exclusive use of CNSA 2.0
-   algorithms by the category date, they also carry that category's
-   `FailsBy` year and a normal quantum-vulnerable severity (not `info`).
-3. RSA ≥ 3072 is also CNSA 1.0-approved and is not on PP-26-4956's flag list,
-   but the spec does not list RSA as passing under `cnsa2`, so the rules fail
-   it. This is a judgment call to revisit once the primary FAQ is read.
+2. **P-384/P-521 and RSA ≥ 3072 under `cnsa2`.** CNSA 2.0 itself lists no
+   elliptic-curve or RSA algorithms; P-384/P-521 ECDH/ECDSA and RSA ≥ 3072
+   are CNSA 1.0. The spec said P-384/P-521 pass under `cnsa2`. Per controller
+   ruling R9 (CNSA 2.0 compliance needs the post-quantum algorithms), they
+   have `Passes = false` and the note "CNSA 1.0 interim — allowed until
+   <category year>", keep a normal quantum-vulnerable severity, and fail by
+   their category's year. PP-26-4956 (below) does not flag them, so they do
+   not carry that source.
 
 ---
 
