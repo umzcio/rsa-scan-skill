@@ -10,6 +10,7 @@ import (
 
 	"rsascan/internal/cbom"
 	"rsascan/internal/finding"
+	"rsascan/internal/outfile"
 	"rsascan/internal/report"
 	"rsascan/internal/rules"
 )
@@ -103,8 +104,8 @@ func runReport(args []string, stderr io.Writer) int {
 	if path == "" {
 		path = filepath.Join(filepath.Dir(in), "report.html")
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
-		err = writePrivate(path, buf.Bytes())
+	if err = outfile.Dir(filepath.Dir(path)); err == nil {
+		err = outfile.Write(path, buf.Bytes(), true)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "rsa-scan report: %v\n", err)

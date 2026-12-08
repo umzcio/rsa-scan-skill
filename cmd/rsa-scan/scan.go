@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,6 +17,7 @@ import (
 	"rsascan/internal/finding"
 	"rsascan/internal/live"
 	"rsascan/internal/local"
+	"rsascan/internal/outfile"
 	"rsascan/internal/rules"
 )
 
@@ -153,8 +153,11 @@ func runScan(args []string, stderr io.Writer) int {
 
 	b, err := cbom.Marshal(scan)
 	if err == nil {
-		if err = os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
-			err = writeOutput(path, b, *force)
+		if err = outfile.Dir(filepath.Dir(path)); err == nil {
+			err = outfile.Write(path, b, *force)
+		}
+		if errors.Is(err, outfile.ErrExist) {
+			err = errOutputExists(path)
 		}
 	}
 	if err != nil {
@@ -168,42 +171,6 @@ func runScan(args []string, stderr io.Writer) int {
 
 func errOutputExists(path string) error {
 	return fmt.Errorf("output exists: %s (use --force to overwrite)", path)
-}
-
-// outputMode is the mode of every file rsa-scan writes: inventories and
-// reports list key locations, fingerprints, hosts and paths, so only the
-// owner may read them until they have been reviewed for sharing.
-const outputMode = 0o600
-
-// writePrivate writes b to path with outputMode, also narrowing the mode of a
-// file it replaces.
-func writePrivate(path string, b []byte) error {
-	// Narrow an existing file's mode before writing, so the new contents are
-	// never readable under the old, wider mode.
-	if err := os.Chmod(path, outputMode); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return os.WriteFile(path, b, outputMode)
-}
-
-// writeOutput writes b to path. Without force it never replaces an existing
-// file, even one created while the scan ran.
-func writeOutput(path string, b []byte, force bool) error {
-	if force {
-		return writePrivate(path, b)
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, outputMode)
-	if errors.Is(err, os.ErrExist) {
-		return errOutputExists(path)
-	}
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
 }
 
 func readTargetsFile(path string) ([]live.Target, error) {
