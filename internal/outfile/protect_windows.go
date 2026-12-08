@@ -3,7 +3,7 @@
 package outfile
 
 import (
-	"strings"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -53,7 +53,7 @@ func Describe(path string) string {
 }
 
 // Private reports whether path's access list is protected from inheritance
-// and holds exactly one entry, for the current user.
+// and every entry in it is for the current user.
 func Private(path string) (bool, error) {
 	u, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
@@ -63,12 +63,26 @@ func Private(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	sddl := sd.String() // e.g. D:PAI(A;;FA;;;S-1-5-21-...)
-	dacl, ok := strings.CutPrefix(sddl, "D:")
-	if !ok {
+	ctl, _, err := sd.Control()
+	if err != nil {
+		return false, err
+	}
+	if ctl&windows.SE_DACL_PROTECTED == 0 {
 		return false, nil
 	}
-	flags, aces, _ := strings.Cut(dacl, "(")
-	return strings.Contains(flags, "P") && strings.Count(dacl, "(") == 1 &&
-		strings.Contains(aces, ";"+u.User.Sid.String()+")"), nil
+	dacl, _, err := sd.DACL()
+	if err != nil || dacl == nil || dacl.AceCount == 0 {
+		return false, err
+	}
+	for i := range uint32(dacl.AceCount) {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(dacl, i, &ace); err != nil {
+			return false, err
+		}
+		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+		if !sid.Equals(u.User.Sid) {
+			return false, nil
+		}
+	}
+	return true, nil
 }

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"io"
 	"net"
 	"strings"
 	"sync"
@@ -57,6 +58,13 @@ func rawServer(t *testing.T, handler func(net.Conn)) Target {
 				defer c.Close()
 				c.SetDeadline(time.Now().Add(5 * time.Second))
 				handler(c)
+				// Half-close, then read what the client sent before closing:
+				// closing with unread data makes Windows send a reset, which
+				// discards data the client has not read yet.
+				if tc, ok := c.(*net.TCPConn); ok {
+					tc.CloseWrite()
+					io.Copy(io.Discard, c)
+				}
 			}()
 		}
 	}()
@@ -67,16 +75,7 @@ func sshServer(t *testing.T, kex, hostKeys string) Target {
 	return rawServer(t, func(c net.Conn) {
 		c.Write([]byte("SSH-2.0-OpenSSH_9.9 test\r\n"))
 		c.Write(kexInitPacket(kex, hostKeys))
-		drain(c)
 	})
-}
-
-// drain reads what the client sent before the handler closes the
-// connection. Closing with unread data makes Windows send a reset, which
-// discards data the client has not read yet.
-func drain(c net.Conn) {
-	buf := make([]byte, 256)
-	c.Read(buf)
 }
 
 func TestProbeSSHPQ(t *testing.T) {
@@ -217,7 +216,6 @@ func TestLiveScanDedupes(t *testing.T) {
 		mu.Unlock()
 		c.Write([]byte("SSH-2.0-x\r\n"))
 		c.Write(kexInitPacket("curve25519-sha256", "ssh-ed25519"))
-		drain(c)
 	})
 	fs, cov := Scan(context.Background(), []Target{tg, tg}, opts(""))
 	mu.Lock()
@@ -276,7 +274,6 @@ func TestProbeSSHAttrsSanitized(t *testing.T) {
 	tg := rawServer(t, func(c net.Conn) {
 		c.Write([]byte("SSH-2.0-a\x1b[31mb\r\n"))
 		c.Write(kexInitPacket("curve25519-sha256,"+long, "ssh-ed25519"))
-		drain(c)
 	})
 	fs, _ := ProbeSSH(context.Background(), tg, opts(""))
 	k := byDetector(fs, "live.ssh.kex")
