@@ -8,6 +8,15 @@ import "os"
 // DirMode, which the operating system enforces.
 func protect(string, bool) error { return nil }
 
+// Describe returns path's mode, for test failure messages.
+func Describe(path string) string {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return err.Error()
+	}
+	return fi.Mode().String()
+}
+
 // Private reports whether only the owner can read or enter path.
 func Private(path string) (bool, error) {
 	fi, err := os.Lstat(path)

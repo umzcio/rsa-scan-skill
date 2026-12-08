@@ -36,7 +36,7 @@ func TestOutputsArePrivate(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !ok {
-			t.Errorf("%s: readable by others", filepath.Base(p))
+			t.Errorf("%s: readable by others: %s", filepath.Base(p), outfile.Describe(p))
 		}
 	}
 }
@@ -54,6 +54,7 @@ func TestOutputsNeverFollowSymlinks(t *testing.T) {
 	if err := os.WriteFile(sentinel, []byte("keep"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	before, _ := os.Stat(sentinel)
 	link := filepath.Join(dir, "report.html")
 	if err := os.Symlink(sentinel, link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
@@ -70,7 +71,7 @@ func TestOutputsNeverFollowSymlinks(t *testing.T) {
 	}
 	b, _ := os.ReadFile(sentinel)
 	fi, _ := os.Stat(sentinel)
-	if string(b) != "keep" || fi.Mode().Perm() != 0o644 {
+	if string(b) != "keep" || fi.Mode() != before.Mode() {
 		t.Fatalf("sentinel changed: %q %v", b, fi.Mode().Perm())
 	}
 }

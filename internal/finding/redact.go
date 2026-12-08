@@ -58,8 +58,9 @@ func RedactUncapped(s string) string {
 	return EscapeControls(s)
 }
 
-// EscapeControls makes s one line of visible text: a tab becomes a space,
-// and other control characters (C0, DEL, C1), line and paragraph separators
+// EscapeControls makes s one line of visible text: a tab becomes a space, a
+// carriage return is dropped (as finding IDs ignore it), and other control
+// characters (C0, DEL, C1), line and paragraph separators
 // and invisible format characters (bidi overrides, zero-width marks) become
 // \xNN or \uNNNN escapes. Scanned files and remote servers choose some of
 // this text; it must not add lines to a listing or reach a terminal as an
@@ -73,6 +74,7 @@ func EscapeControls(s string) string {
 		switch {
 		case r == '\t':
 			b.WriteByte(' ')
+		case r == '\r':
 		case r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f):
 			fmt.Fprintf(&b, `\x%02x`, r)
 		case needsEscape(r):

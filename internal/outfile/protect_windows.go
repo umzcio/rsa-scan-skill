@@ -38,6 +38,20 @@ func protect(path string, dir bool) error {
 		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
 }
 
+// Describe returns path's access list in SDDL, for test failure messages.
+func Describe(path string) string {
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return err.Error()
+	}
+	u, _ := windows.GetCurrentProcessToken().GetTokenUser()
+	who := ""
+	if u != nil {
+		who = " user " + u.User.Sid.String()
+	}
+	return sd.String() + who
+}
+
 // Private reports whether path's access list is protected from inheritance
 // and holds exactly one entry, for the current user.
 func Private(path string) (bool, error) {

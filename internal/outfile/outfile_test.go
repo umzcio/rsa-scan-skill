@@ -14,7 +14,7 @@ func mustPrivate(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 	if !ok {
-		t.Errorf("%s: readable by others", path)
+		t.Errorf("%s: readable by others: %s", path, Describe(path))
 	}
 }
 
@@ -64,6 +64,7 @@ func TestWriteNeverFollowsSymlink(t *testing.T) {
 	if err := os.WriteFile(sentinel, []byte("keep"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	before, _ := os.Stat(sentinel)
 	symlinkOrSkip(t, sentinel, "report.html")
 	symlinkOrSkip(t, filepath.Join(dir, "created-by-link"), "dangling.html")
 	for _, overwrite := range []bool{false, true} {
@@ -76,8 +77,8 @@ func TestWriteNeverFollowsSymlink(t *testing.T) {
 	if b, _ := os.ReadFile(sentinel); string(b) != "keep" {
 		t.Fatalf("sentinel changed: %q", b)
 	}
-	if fi, _ := os.Stat(sentinel); fi.Mode().Perm() != 0o644 {
-		t.Fatalf("sentinel mode changed: %v", fi.Mode().Perm())
+	if fi, _ := os.Stat(sentinel); fi.Mode() != before.Mode() {
+		t.Fatalf("sentinel mode changed: %v", fi.Mode())
 	}
 	if _, err := os.Lstat(filepath.Join(dir, "created-by-link")); err == nil {
 		t.Fatal("dangling link's target was created")
