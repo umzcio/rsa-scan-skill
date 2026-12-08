@@ -649,3 +649,43 @@ func TestProbeTLSKexTLS12ECDHE(t *testing.T) {
 		t.Errorf("PQ finding from a TLS 1.2 server: %+v", fs)
 	}
 }
+
+// TestProbeTLSCertTextSanitized: a server picks its certificate's subject and
+// SANs; control and invisible characters in them are escaped before they
+// reach evidence or attributes, and each attribute is bounded.
+func TestProbeTLSCertTextSanitized(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tpl := &x509.Certificate{
+		SerialNumber: big.NewInt(9),
+		Subject:      pkix.Name{CommonName: "a\x1b[31m\r\nFAKE ROW\u202e", Organization: []string{strings.Repeat("o", 3000)}},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		DNSNames:     []string{"x\x1b]0;pwned\x07.example", "b\r\nc.example"},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+	tgt := tlsServer(t, &tls.Config{Certificates: []tls.Certificate{cert}})
+	fs, _ := ProbeTLS(context.Background(), tgt, opts(rules.General))
+	certs := byDetector(fs, "live.tls.cert")
+	if len(certs) == 0 {
+		t.Fatal("no cert findings")
+	}
+	c := certs[0]
+	for name, v := range map[string]string{"evidence": c.Evidence, "subject": c.Attrs["subject"],
+		"issuer": c.Attrs["issuer"], "sans": c.Attrs["sans"]} {
+		for _, r := range v {
+			if r < 0x20 || r == 0x7f || r == '\u202e' {
+				t.Errorf("%s keeps %U: %q", name, r, v)
+			}
+		}
+		if len(v) > maxCertText+len("…") {
+			t.Errorf("%s is %d bytes", name, len(v))
+		}
+	}
+	if !strings.Contains(c.Attrs["sans"], `\x1b]0;pwned`) {
+		t.Errorf("sans = %q", c.Attrs["sans"])
+	}
+}

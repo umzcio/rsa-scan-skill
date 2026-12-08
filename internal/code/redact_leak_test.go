@@ -89,3 +89,26 @@ func TestNoPEMFragmentInWindowedEvidence(t *testing.T) {
 		t.Fatalf("PEM body leaked: %s", l)
 	}
 }
+
+// TestNoPositionalSecretInEvidence: string literals outside the matched crypto
+// call are masked, so a positional passphrase or JWT signing secret on the
+// same line never reaches evidence; the finding itself is still made.
+func TestNoPositionalSecretInEvidence(t *testing.T) {
+	const secret = "PosS3cr3tValue"
+	cases := []struct{ rel, kind, line string }{
+		{"k.rb", "source:ruby", `key = OpenSSL::PKey::RSA.new(File.read(path), 'PosS3cr3tValue')`},
+		{"t.js", "source:javascript", `const tok = jwt.sign(payload, "PosS3cr3tValue", { algorithm: "RS256" })`},
+		{"g.js", "source:javascript", `generateKeyPairSync('rsa', { modulusLength: 2048, passphrase: 'PosS3cr3tValue' })`},
+	}
+	for _, c := range cases {
+		f := File{Rel: c.rel, Data: []byte(c.line + "\n"), Kind: FileKind(c.kind)}
+		got := append(DetectSource(f), DetectConfig(f)...)
+		if len(got) == 0 {
+			t.Errorf("%s: no finding", c.rel)
+			continue
+		}
+		if l := leaks(got, secret); l != "" {
+			t.Errorf("%s: secret in evidence: %s", c.rel, l)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"rsascan/internal/finding"
 	"rsascan/internal/keyparse"
@@ -319,7 +320,12 @@ func (p *tlsProber) chain(cs tls.ConnectionState) {
 		if i == 0 {
 			ctl = "you"
 		}
-		ev := finding.Redact(ki.Subject)
+		subject, issuer := certText(ki.Subject), certText(ki.Issuer)
+		sans := make([]string, len(ki.SANs))
+		for i, n := range ki.SANs {
+			sans[i] = finding.EscapeControls(n)
+		}
+		ev := finding.Redact(subject)
 		if ev == "" {
 			ev = "certificate"
 		}
@@ -328,13 +334,13 @@ func (p *tlsProber) chain(cs tls.ConnectionState) {
 			Use: "certificate", Control: ctl, Detector: "live.tls.cert", Evidence: ev,
 			Attrs: map[string]string{
 				// Kept as parsed (RFC 2253): escaping is the renderer's job.
-				"subject":      ki.Subject,
-				"issuer":       ki.Issuer,
+				"subject":      subject,
+				"issuer":       issuer,
 				"notAfter":     ki.NotAfter.UTC().Format(time.RFC3339),
 				"isCA":         fmt.Sprint(ki.IsCA),
 				"sigAlgorithm": ki.SigAlgorithm,
 				"fingerprint":  ki.Fingerprint,
-				"sans":         strings.Join(ki.SANs, ","),
+				"sans":         certText(strings.Join(sans, ",")),
 			},
 		})
 	}
@@ -385,4 +391,22 @@ func versionName(v uint16) string {
 		return "TLS1.3"
 	}
 	return fmt.Sprintf("0x%04x", v)
+}
+
+// maxCertText bounds each certificate attribute: the server picks this text.
+const maxCertText = 1024
+
+// certText makes server-chosen certificate text safe to store: control and
+// invisible characters escaped, and at most maxCertText bytes, cut on a rune
+// boundary.
+func certText(s string) string {
+	s = finding.EscapeControls(s)
+	if len(s) <= maxCertText {
+		return s
+	}
+	cut := maxCertText
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }

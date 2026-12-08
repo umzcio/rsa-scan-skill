@@ -240,13 +240,16 @@ func callContext(chunk []byte, start int, stopAtSemi bool) []byte {
 }
 
 // evidence returns the redacted, trimmed line, or a bounded window around the
-// match when the line is long. The whole line is redacted before the window
+// match when the line is long. String literals outside the match are masked
+// first (see maskLiterals). The whole line is redacted before the window
 // is cut, so the window cannot start inside a key block whose armor (and so
 // whose redaction) would fall outside it.
 func evidence(line []byte, h hit) string {
-	s := finding.RedactUncapped(string(line))
+	masked, start, end := maskLiterals(string(line), h.start, h.end)
+	h.start, h.end = start, end
+	s := finding.RedactUncapped(masked)
 	if len(s) > 2*maxEvidenceBytes {
-		at := matchOffset(s, string(line), h)
+		at := matchOffset(s, masked, h)
 		s = s[max(0, at-evidenceBefore):min(len(s), at+evidenceAfter)]
 	}
 	return finding.Redact(strings.TrimSpace(s))

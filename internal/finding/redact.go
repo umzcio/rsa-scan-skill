@@ -1,8 +1,10 @@
 package finding
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 const maxEvidenceRunes = 200
@@ -12,7 +14,14 @@ var (
 	// pemTailRe catches the end of a key whose BEGIN armor is on an earlier
 	// line: everything from the line start through the END armor goes.
 	pemTailRe = regexp.MustCompile(`(?m)^.*-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----`)
-	secretRe  = regexp.MustCompile(`(?i)([A-Za-z0-9_]*(?:password|passwd|pwd|secret|api[_-]?key|token)[A-Za-z0-9_]*)(["']?\s*[:=]\s*)("[^"\n]*"?|'[^'\n]*'?|[^\s"',;]+)`)
+	// secretRe matches a secret-like name, its assignment or comparison
+	// (":", "=", ":=", "=>", "==", "===", "!=", or a type annotation such as
+	// ": str ="), an optional wrapper call or string prefix ([]byte(, b"…"),
+	// and the value: quoted, or unquoted up to the next delimiter.
+	secretRe = regexp.MustCompile(`(?i)([A-Za-z0-9_]*(?:password|passwd|passphrase|pass_phrase|pwd|secret|api[_-]?key|token)[A-Za-z0-9_]*)` +
+		"([\"'`]?\\s*(?::\\s*[A-Za-z_][\\w.\\[\\]<>]*\\s*=|:=|=>|===?|!==?|:|=)\\s*)" +
+		`((?:\[\]\w+\(|[A-Za-z_][\w.]*\()?\s*)` +
+		"([bBrRuUfF]{0,2}\"[^\"\\n]*\"?|[bBrRuUfF]{0,2}'[^'\\n]*'?|`[^`\\n]*`?|[^\\s\"'`,;)#]+(?:[ \\t]+[^\\s\"'`,;)#=]+)*)")
 	// jwkRe matches the private members of a JSON Web Key (RFC 7518 §6.2.2,
 	// §6.3.2, §6.4.1), quoted or as bare JavaScript object keys.
 	jwkRe = regexp.MustCompile(`(["']?\b(?:d|p|q|dp|dq|qi|k)["']?\s*:\s*)("[^"\n]*"?|'[^'\n]*'?)`)
@@ -39,18 +48,54 @@ func RedactUncapped(s string) string {
 	s = pemTailRe.ReplaceAllString(s, "[REDACTED-KEY]")
 	s = secretRe.ReplaceAllStringFunc(s, func(m string) string {
 		sm := secretRe.FindStringSubmatch(m)
-		return sm[1] + sm[2] + redactValue(sm[3])
+		return sm[1] + sm[2] + sm[3] + redactValue(sm[4])
 	})
 	s = jwkRe.ReplaceAllStringFunc(s, func(m string) string {
 		sm := jwkRe.FindStringSubmatch(m)
 		return sm[1] + redactValue(sm[2])
 	})
-	return b64Re.ReplaceAllString(s, "[REDACTED]")
+	s = b64Re.ReplaceAllString(s, "[REDACTED]")
+	return EscapeControls(s)
 }
 
-// redactValue replaces a value, keeping its quotes when it has them.
+// EscapeControls makes s one line of visible text: a tab becomes a space,
+// and other control characters (C0, DEL, C1), line and paragraph separators
+// and invisible format characters (bidi overrides, zero-width marks) become
+// \xNN or \uNNNN escapes. Scanned files and remote servers choose some of
+// this text; it must not add lines to a listing or reach a terminal as an
+// escape sequence.
+func EscapeControls(s string) string {
+	if !strings.ContainsFunc(s, needsEscape) {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\t':
+			b.WriteByte(' ')
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f):
+			fmt.Fprintf(&b, `\x%02x`, r)
+		case needsEscape(r):
+			fmt.Fprintf(&b, `\u%04x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func needsEscape(r rune) bool {
+	return r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) ||
+		r == '\u2028' || r == '\u2029' || unicode.Is(unicode.Cf, r)
+}
+
+// redactValue replaces a value, keeping its quotes (and a b"" style string
+// prefix) when it has them.
 func redactValue(val string) string {
-	if q := val[0]; q == '"' || q == '\'' {
+	if i := strings.IndexAny(val, "\"'`"); i > 0 && i <= 2 {
+		return val[:i] + redactValue(val[i:])
+	}
+	if q := val[0]; q == '"' || q == '\'' || q == '`' {
 		closing := ""
 		if len(val) >= 2 && val[len(val)-1] == q {
 			closing = string(q)

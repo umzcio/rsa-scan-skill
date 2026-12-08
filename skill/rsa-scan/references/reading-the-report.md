@@ -49,8 +49,10 @@ No `python3` (common on Windows)? Use PowerShell:
 then `$m.rows | Select-Object -First 5 id,severity,surface,path,line,algorithm,use`
 and `$m.scan.coverage.skipped | Group-Object reason`.
 
-For a large inventory, list `all` into a file in the output folder and read it
-in parts rather than pasting hundreds of rows into chat.
+For a large inventory, list `all` into a file in the output folder, with
+`umask 077` in the same command so the file is owner-only from the start
+(`umask 077; python3 - <report.html> all > <output dir>/findings.txt <<'PY'`
+… `PY`), and read it in parts rather than pasting hundreds of rows into chat.
 
 Row fields: `id` (stable finding ID, the key in `review.json`), `surface`
 (code/local/live), `path` (relative to the code root; absolute for local;

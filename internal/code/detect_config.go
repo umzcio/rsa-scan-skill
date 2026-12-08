@@ -96,12 +96,21 @@ func DetectConfig(f File) []finding.Finding {
 type mkFunc func(detector, alg string) finding.Finding
 
 func detectJWT(mk mkFunc, line string) []finding.Finding {
-	m := jwtRe.FindStringSubmatch(line)
-	if m == nil {
+	loc := jwtRe.FindStringSubmatchIndex(line)
+	if loc == nil {
 		return nil
+	}
+	m := make([]string, len(loc)/2)
+	for i := range m {
+		if loc[2*i] >= 0 {
+			m[i] = line[loc[2*i]:loc[2*i+1]]
+		}
 	}
 	fd := mk("code.config.jwt", "")
 	fd.Use = "signature"
+	// The line may sign with a literal secret (jwt.sign(p, "secret", ...)).
+	masked, _, _ := maskLiterals(line, loc[0], loc[1])
+	fd.Evidence = finding.Redact(strings.TrimSpace(masked))
 	switch {
 	case m[3] != "":
 		fd.Algorithm, fd.Curve = "EdDSA", "Ed25519"

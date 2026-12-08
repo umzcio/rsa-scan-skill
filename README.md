@@ -262,13 +262,17 @@ architecture; there is no merging of inventories across hosts in v1.
 
 - **Read-only.** The scanner writes only its output file. It never modifies
   keys, certificates, stores or configuration, and it never follows
-  symlinks while walking directories.
+  symlinks, neither while walking directories nor when writing its output:
+  a symlink at the output path, or a symlinked folder on the way to it from
+  the working directory, is refused.
 - **No private-key material in any output.** An unencrypted private key is
   parsed in memory only to learn its algorithm and size; the CBOM, report and
   terminal output carry only the path, algorithm, size and public-key
   fingerprint. Evidence excerpts are redacted (PEM private-key blocks,
-  password/secret/token assignments, long base64 strings) and capped at 200
-  characters.
+  password, passphrase, secret, API key and token values in the common
+  assignment syntaxes, string literals on a crypto call's line other than
+  the one the detector matched, long base64 strings), have control and
+  invisible characters escaped, and are capped at 200 characters.
 - **Only named targets.** Live scans contact exactly the hosts given with
   `--live` or `--targets`, one at a time, with a 5-second timeout per
   handshake and at most eight TLS handshakes per target. There is no
@@ -306,8 +310,11 @@ home directory and user name), the host name, OS and architecture, the
 hosts and ports you probed, certificate subjects, issuers, SANs and
 fingerprints, code-signing identity labels, dependency versions, and up to
 200 characters of redacted source or config text per finding. `rsa-scan`
-writes them readable by your user only (mode 0600). Read them before you
-attach them to a ticket, commit them or send them outside your team.
+writes them readable by your user only (mode 0600; an owner-only access
+list on Windows) and creates the output folder the same way, so files the
+skill adds there (`findings.txt`, `review.json`, the plan, runbooks) are
+private too. Read them before you attach them to a ticket, commit them or
+send them outside your team.
 
 ## Limitations
 

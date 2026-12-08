@@ -259,3 +259,52 @@ func TestIDSurvivesKeyRotation(t *testing.T) {
 		t.Fatalf("renewal changed ID: %s vs %s", a[0].ID, b[0].ID)
 	}
 }
+
+// TestRedactMoreSecretForms: secret-like names, passphrases included, lose
+// their values in every assignment syntax the scanned languages use.
+func TestRedactMoreSecretForms(t *testing.T) {
+	const v = "S3cr3tVal"
+	for _, in := range []string{
+		`password := "S3cr3tVal"`,
+		`'password' => 'S3cr3tVal'`,
+		`if password == "S3cr3tVal" {`,
+		`if (token === 'S3cr3tVal')`,
+		`DB_PASSWORD: str = "S3cr3tVal"`,
+		`var apiKey: String = "S3cr3tVal"`,
+		`passphrase = "S3cr3tVal"`,
+		`RSA.generate(2048, passphrase: 'S3cr3tVal')`,
+		`pass_phrase=S3cr3tVal`,
+		`password = b"S3cr3tVal"`,
+		`token := []byte("S3cr3tVal")`,
+		`secret = Buffer.from('S3cr3tVal')`,
+		"token = `S3cr3tVal`",
+		`password = my S3cr3tVal words`,
+		`$password = "S3cr3tVal";`,
+	} {
+		if got := Redact(in); strings.Contains(got, v) {
+			t.Errorf("Redact(%q) = %q keeps the secret", in, got)
+		}
+	}
+	// Code around the secret survives.
+	if got := Redact(`RSA.generate(2048, passphrase: 'x')`); !strings.HasPrefix(got, "RSA.generate(2048, passphrase:") {
+		t.Errorf("over-redacted: %q", got)
+	}
+}
+
+// TestRedactNeutralizesControls: evidence is one printable line. Control
+// characters, line breaks and invisible format characters are shown as
+// escapes, so a remote certificate cannot add rows or terminal sequences.
+func TestRedactNeutralizesControls(t *testing.T) {
+	got := Redact("CN=a\x1b[31m\r\nFAKE ROW\t\u202e\u0085\x7f\u2028\u200b end")
+	for _, r := range got {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || r == '\u2028' || r == '\u202e' || r == '\u200b' {
+			t.Fatalf("control %U survives in %q", r, got)
+		}
+	}
+	if !strings.Contains(got, `\x1b[31m`) || !strings.Contains(got, `\u202e`) || !strings.HasSuffix(got, " end") {
+		t.Errorf("got %q", got)
+	}
+	if Redact("Grüße, 日本 ✓") != "Grüße, 日本 ✓" {
+		t.Error("printable non-ASCII must survive")
+	}
+}

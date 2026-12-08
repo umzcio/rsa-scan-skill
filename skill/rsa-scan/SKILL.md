@@ -83,7 +83,9 @@ even when asked to "just" do otherwise; if the admin pushes, explain why.
      profile if that changes.
    - **Output folder**, default `./rsa-scan-output/<YYYY-MM-DD>/`; if that
      already holds an `inventory.cbom.json` (an earlier scan today), use
-     `./rsa-scan-output/<YYYY-MM-DD>-<HHMM>/` instead. Keep a
+     `./rsa-scan-output/<YYYY-MM-DD>-<HHMM>/` instead. Let the scanner
+     create it (don't `mkdir` it first): it makes the folder owner-only, so
+     everything you write there later is private too. Keep a
      folder named `rsa-scan-output` when it sits inside a scanned repo: the
      code scanner always skips that name, so later rescans don't scan their
      own reports. If it is inside a git repo, suggest gitignoring it.
@@ -104,10 +106,16 @@ whole picture (one machine per report):
   --profile general -o /abs/rsa-scan-output/2026-12-06/inventory.cbom.json
 ```
 
-- Save the exact command line to `<output dir>/scan-command.txt` with mode
-  0600 (`umask 077` before writing it, or `chmod 600` right after), like the
-  CBOM and report the scanner writes; the elevated rerun and later rescans
-  reuse it.
+- Every file you write (`scan-command.txt`, `findings.txt`, `review.json`,
+  the plan, runbooks) goes in the output folder, which the scanner created
+  owner-only (mode 0700; an owner-only access list on Windows), so no other
+  account can open anything in it. When you write from the shell, also put
+  `umask 077` in the same command so the file itself is owner-only from the
+  moment it exists. On macOS/Linux, check once with `ls -ld <output dir>`
+  that it shows `drwx------`; if the folder existed before the scan and is
+  wider, stop and tell the admin rather than writing into it.
+- Save the exact command line to `<output dir>/scan-command.txt`; the
+  elevated rerun and later rescans reuse it.
 - The scan prints one summary line to stderr: findings, files read, skipped,
   output path. Live scans also echo the targets contacted.
 - Render a first report right away (no review yet) and read its data with
@@ -196,8 +204,10 @@ The CBOM, `report.html`, `review.json` and `scan-command.txt` never contain
 key material, but they do contain absolute paths (with the home directory and
 user name), the host name and OS, the live targets probed, certificate
 subjects, issuers, SANs and fingerprints, code-signing identity labels,
-dependency versions and short redacted evidence snippets. The scanner writes
-its files with mode 0600. Don't paste them into tickets, chats or commits on
+dependency versions and short redacted evidence snippets, and
+`findings.txt`, the plan and runbooks name the same things. The scanner
+writes its files with mode 0600 into a 0700 folder (owner-only access lists
+on Windows), and everything you add goes in that folder. Don't paste them into tickets, chats or commits on
 the admin's behalf; tell the admin what they contain and let them decide.
 
 Deadlines and why each algorithm fails: `references/algorithms-and-deadlines.md`.
