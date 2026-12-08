@@ -131,7 +131,7 @@ func detectJWT(mk mkFunc, line string) []finding.Finding {
 func curveFindings(mk mkFunc, detector, list string) []finding.Finding {
 	var out []finding.Finding
 	for _, c := range splitList(list) {
-		if alg, curve, ok := kexGroup(c); ok {
+		if alg, curve, ok := TLSGroup(c); ok {
 			fd := mk(detector, alg)
 			fd.Curve, fd.Use = curve, "key-exchange"
 			fd.Attrs = map[string]string{"setting": c}
@@ -145,8 +145,8 @@ func splitList(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ':' || r == ',' || r == ' ' || r == ';' })
 }
 
-// kexGroup maps a TLS group / curve name to canonical algorithm and curve.
-func kexGroup(name string) (alg, curve string, ok bool) {
+// TLSGroup maps a TLS group / curve name to canonical algorithm and curve.
+func TLSGroup(name string) (alg, curve string, ok bool) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "x25519":
 		return "X25519", "X25519", true
@@ -197,6 +197,25 @@ var dhGroupBits = map[string]int{
 	"diffie-hellman-group-exchange-sha256": 0,
 }
 
+// SSHKex maps an SSH KexAlgorithms entry to its canonical algorithm, curve
+// and (for finite-field DH) group size. ok is false for names it does not
+// know.
+func SSHKex(name string) (alg, curve string, keySize int, ok bool) {
+	switch {
+	case strings.HasPrefix(name, "curve25519-sha256"):
+		return "X25519", "X25519", 0, true
+	case strings.HasPrefix(name, "mlkem768x25519-sha256"):
+		return "X25519MLKEM768", "", 0, true
+	case strings.HasPrefix(name, "sntrup761x25519-sha512"): // also the @openssh.com name
+		return "SNTRUP761X25519", "", 0, true
+	case strings.HasPrefix(name, "ecdh-sha2-nistp"):
+		return "ECDH", map[string]string{"256": "P-256", "384": "P-384", "521": "P-521"}[strings.TrimPrefix(name, "ecdh-sha2-nistp")], 0, true
+	case strings.HasPrefix(name, "diffie-hellman-group"):
+		return "DH", "", dhGroupBits[name], true
+	}
+	return "", "", 0, false
+}
+
 func kexFindings(mk mkFunc, detector, list string) []finding.Finding {
 	var out []finding.Finding
 	for _, e := range strings.Split(list, ",") {
@@ -204,24 +223,12 @@ func kexFindings(mk mkFunc, detector, list string) []finding.Finding {
 		if e == "" || strings.HasPrefix(e, "-") {
 			continue
 		}
-		var fd finding.Finding
-		switch {
-		case strings.HasPrefix(e, "curve25519-sha256"):
-			fd = mk(detector, "X25519")
-			fd.Curve = "X25519"
-		case strings.HasPrefix(e, "mlkem768x25519-sha256"):
-			fd = mk(detector, "X25519MLKEM768")
-		case strings.HasPrefix(e, "sntrup761x25519-sha512"): // also the @openssh.com name
-			fd = mk(detector, "SNTRUP761X25519")
-		case strings.HasPrefix(e, "ecdh-sha2-nistp"):
-			fd = mk(detector, "ECDH")
-			fd.Curve = map[string]string{"256": "P-256", "384": "P-384", "521": "P-521"}[strings.TrimPrefix(e, "ecdh-sha2-nistp")]
-		case strings.HasPrefix(e, "diffie-hellman-group"):
-			fd = mk(detector, "DH")
-			fd.KeySize = dhGroupBits[e]
-		default:
+		alg, curve, size, ok := SSHKex(e)
+		if !ok {
 			continue
 		}
+		fd := mk(detector, alg)
+		fd.Curve, fd.KeySize = curve, size
 		fd.Use = "key-exchange"
 		fd.Attrs = map[string]string{"setting": e}
 		out = append(out, fd)

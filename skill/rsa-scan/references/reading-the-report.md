@@ -56,7 +56,8 @@ For a large inventory, list `all` into a file in the output folder, with
 
 Row fields: `id` (stable finding ID, the key in `review.json`), `surface`
 (code/local/live), `path` (relative to the code root; absolute for local;
-`host:port` for live; `store:<name>` for OS stores), `line`, `algorithm`,
+`host:port` for live; `store:<name>` for OS stores; `package:<name>` for
+installed packages), `line`, `algorithm`,
 `keySize`, `curve`, `use`, `control` (you/vendor/ca), `detector`, `evidence`
 (already redacted), `attrs` (certificate subject, issuer, notAfter, …),
 `severity`, `failsBy`, `replacement`, `note`, `cnsaCategory`, `review`, and
@@ -67,6 +68,17 @@ migrate". With a baseline, `fixed` lists findings gone from places this scan
 looked at again; `notRescanned` lists those from places it did not cover
 (another root, surface or target, or a skipped path), which are not progress.
 
+Detectors ending in `-default` (`local.config.ssh-default`, `sshd-default`,
+`tls-default`) are the key exchange the machine uses wherever no config file
+sets one: `attrs.source` says whether it comes from the program's built-in
+list or the system crypto policy, `attrs.offered` holds the whole list and
+`attrs.version` the program's version. A client counts its first algorithm;
+a server counts as post-quantum when it offers any post-quantum algorithm.
+The fix for a classical default is usually an OpenSSH or OpenSSL upgrade
+(hybrid by default from OpenSSH 9.0 and OpenSSL 3.5), or one config line.
+`local.dep.*` rows are installed crypto libraries, with `attrs.pqCapable`
+where the version tells.
+
 ## Coverage: what was not looked at
 
 A report with few findings means nothing without its coverage. Always say what
@@ -76,11 +88,11 @@ was skipped. Reasons are a closed set:
 |---|---|---|
 | `needs-elevation` | Permission denied (e.g. `/etc/ssh` host keys, System keychain, LocalMachine store) | Give the elevated command (SKILL.md step 2). |
 | `encrypted` | Encrypted key or PKCS#12; algorithm from the header only | Size unknown; fine for inventory. Don't ask for the passphrase. |
-| `unreadable` | Other read error | Name the paths. |
+| `unreadable` | Other read error; at `tool:<path>`, a system tool that failed to run | Name the paths. |
 | `excluded-dir` | `node_modules`, `vendor`, build output… skipped by default; local directories below the depth limit (detail "depth limit") | Offer `--include-vendored` if dependencies' own crypto matters; for depth-limited local directories, offer `--local-path <dir>`. |
 | `type-not-claimed`, `binary`, `too-large`, `symlink` | Not a file type the scanner reads | Usually fine; mention counts only. |
 | `malformed` | Looked like key/cert material but didn't parse | Name the paths. |
-| `unreachable`, `refused`, `timeout` | Live target not scanned | Check the host name/port, or that it's up. |
+| `unreachable`, `refused`, `timeout` | Live target not scanned; at `tool:<path>`, a system tool that did not answer within 10 seconds | Check the host name/port, or that it's up. |
 | `not-detectable-v1` | Something Go's TLS client can't test (e.g. finite-field DHE suites, SSLv3) | A known blind spot; another tool is needed if it matters. |
 | `not-testable-this-build` | A probe this build can't run | Rebuild with a newer Go. |
 

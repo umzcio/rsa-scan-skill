@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -52,12 +53,15 @@ func Scan(opt Options) ([]finding.Finding, finding.Coverage) {
 		opt.SystemRoots = defaultSystemRoots()
 		exclude = defaultExcludes()
 	}
-	out, cov := scanFiles(opt, exclude)
+	out, cov, hints := scanFiles(opt, exclude)
 	if defaults {
 		sf, sc := scanStores(opt)
 		out = append(out, sf...)
 		cov.FilesRead += sc.FilesRead
 		cov.Skipped = append(cov.Skipped, sc.Skipped...)
+		hf, hs := scanHost(defaultHostTools(), hints)
+		out = append(out, hf...)
+		cov.Skipped = append(cov.Skipped, hs...)
 	}
 	finding.AssignIDs(out)
 	return out, cov
@@ -124,9 +128,12 @@ type walker struct {
 	skips    []finding.Skip
 	files    int
 	seen     map[string]bool
+	hints    hostHints
 }
 
-func scanFiles(opt Options, exclude []string) ([]finding.Finding, finding.Coverage) {
+var kexDirectiveRe = regexp.MustCompile(`(?im)^\s*KexAlgorithms[\s=]`)
+
+func scanFiles(opt Options, exclude []string) ([]finding.Finding, finding.Coverage, hostHints) {
 	home := opt.Home
 	if home == "" {
 		home, _ = os.UserHomeDir()
@@ -144,7 +151,14 @@ func scanFiles(opt Options, exclude []string) ([]finding.Finding, finding.Covera
 	for _, r := range opt.ExtraPaths {
 		w.root(r, originExtra)
 	}
-	return w.findings, finding.Coverage{FilesRead: w.files, Skipped: w.skips}
+	for _, sk := range w.skips {
+		// An sshd config, or a directory that may hold one, that could not be
+		// read: its KexAlgorithms is unknown.
+		if base := filepath.Base(sk.Path); w.nameRelevant(sk.Path) == classSSHD || base == "ssh" || base == "sshd_config.d" {
+			w.hints.serverConfigGap = true
+		}
+	}
+	return w.findings, finding.Coverage{FilesRead: w.files, Skipped: w.skips}, w.hints
 }
 
 func (w *walker) skip(path string, reason finding.SkipReason, detail string) {
@@ -316,6 +330,9 @@ func (w *walker) file(path string, o origin, size int64) {
 	case classKey:
 		w.codeKeys(code.File{Rel: rel, Abs: path, Data: data, Kind: "keymaterial"})
 	default:
+		if class == classSSHD && kexDirectiveRe.Match(data) {
+			w.hints.serverKex = true
+		}
 		kind := code.FileKind(class)
 		if class == classWebConf {
 			kind = code.FileKind("config:" + strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".conf"), ".cfg"))

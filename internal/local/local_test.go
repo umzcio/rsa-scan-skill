@@ -188,7 +188,7 @@ func TestLocalDefaultRootsStaySilent(t *testing.T) {
 	write(t, filepath.Join(sys, "a", "b", "c", "d", "e", "deep.pem"), []byte("-----BEGIN CERTIFICATE-----\n"), 0o644)
 	write(t, filepath.Join(sys, "nginx", "nginx.conf"), []byte("ssl_protocols TLSv1 TLSv1.2;\nssl_ecdh_curve prime256v1;\n"), 0o644)
 	write(t, filepath.Join(sys, "sshd_config"), []byte("KexAlgorithms curve25519-sha256\n"), 0o644)
-	fs, cov := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, []string{filepath.ToSlash(filepath.Join(sys, "certs"))})
+	fs, cov, _ := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, []string{filepath.ToSlash(filepath.Join(sys, "certs"))})
 	for _, s := range cov.Skipped {
 		if s.Reason == "type-not-claimed" || strings.Contains(s.Path, "certs") {
 			t.Errorf("unexpected skip %+v", s)
@@ -254,7 +254,7 @@ func TestLocalCABundleIsTrustStore(t *testing.T) {
 	sys := t.TempDir()
 	write(t, filepath.Join(sys, "bundle.pem"), caBundle(t, 10), 0o644)
 	write(t, filepath.Join(sys, "few.pem"), caBundle(t, 9), 0o644)
-	fs, _ := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, nil)
+	fs, _, _ := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, nil)
 	var bundle, few int
 	for _, f := range fs {
 		switch {
@@ -291,7 +291,7 @@ func TestLocalClaimsSSHKnownHostsAndHAProxyCfg(t *testing.T) {
 	fx := makeSSH(t)
 	write(t, filepath.Join(sys, "ssh_known_hosts"), []byte("h "+strings.SplitN(string(fx.authorized), "\n", 2)[0]+"\n"), 0o644)
 	write(t, filepath.Join(sys, "haproxy", "haproxy.cfg"), []byte("ssl-default-bind-curves P-256\n"), 0o644)
-	fs, _ := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, nil)
+	fs, _, _ := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, nil)
 	if len(find(fs, "local.ssh.known-hosts")) != 1 || len(find(fs, "local.config.haproxy")) == 0 {
 		t.Fatalf("not claimed: %+v", fs)
 	}
@@ -412,7 +412,7 @@ func TestLocalTrustDirScansAdminCerts(t *testing.T) {
 	if err := os.Symlink(filepath.Join(certs, "internal.pem"), filepath.Join(certs, "linked.pem")); err != nil {
 		t.Skip("no symlinks")
 	}
-	fs, cov := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}},
+	fs, cov, _ := scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}},
 		[]string{filepath.ToSlash(filepath.Join(certs, "ca-certificates.crt"))})
 	if len(fs) != 1 || !strings.HasSuffix(fs[0].Path, "internal.pem") {
 		t.Fatalf("findings %+v", fs)
