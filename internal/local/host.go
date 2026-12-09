@@ -7,9 +7,11 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,33 +29,50 @@ import (
 // hostTools names the programs and policy directory the probe reads. An empty
 // path means absent.
 type hostTools struct {
-	SSH, SSHD, OpenSSL, Dpkg, Rpm string
-	PolicyDir                     string // RHEL-family crypto policies
+	SSH       []sshInstall
+	OpenSSL   []string
+	Dpkg, Rpm string
+	PolicyDir string // RHEL-family crypto policies
+}
+
+// sshInstall is one OpenSSH build. SSHD is set only for a server that reads
+// the system's sshd configuration.
+type sshInstall struct {
+	SSH, SSHD string
 }
 
 func defaultHostTools() hostTools {
 	if runtime.GOOS == "windows" {
-		// Only the inbox OpenSSH capability: its ssh.exe and sshd.exe are one
-		// build, so the client's compiled-in list is also the server's.
-		root := os.Getenv("SystemRoot")
-		if root == "" {
-			return hostTools{}
+		// Fixed install locations only, all writable by administrators alone:
+		// the inbox OpenSSH capability, the Win32-OpenSSH MSI or zip, and the
+		// ssh and openssl that Git for Windows puts first in Git Bash.
+		var t hostTools
+		if root := os.Getenv("SystemRoot"); root != "" {
+			dir := filepath.Join(root, "System32", "OpenSSH")
+			t.SSH = append(t.SSH, sshInstall{SSH: filepath.Join(dir, "ssh.exe"), SSHD: filepath.Join(dir, "sshd.exe")})
 		}
-		dir := filepath.Join(root, "System32", "OpenSSH")
-		return hostTools{SSH: filepath.Join(dir, "ssh.exe"), SSHD: filepath.Join(dir, "sshd.exe")}
+		if pf := os.Getenv("ProgramFiles"); pf != "" {
+			for _, d := range []string{"OpenSSH-Win64", "OpenSSH"} {
+				dir := filepath.Join(pf, d)
+				t.SSH = append(t.SSH, sshInstall{SSH: filepath.Join(dir, "ssh.exe"), SSHD: filepath.Join(dir, "sshd.exe")})
+			}
+			t.SSH = append(t.SSH, sshInstall{SSH: filepath.Join(pf, "Git", "usr", "bin", "ssh.exe")})
+			t.OpenSSL = []string{filepath.Join(pf, "Git", "mingw64", "bin", "openssl.exe"), filepath.Join(pf, "OpenSSL-Win64", "bin", "openssl.exe")}
+		}
+		return t
 	}
-	t := hostTools{SSH: "/usr/bin/ssh", SSHD: "/usr/sbin/sshd", OpenSSL: "/usr/bin/openssl"}
+	t := hostTools{SSH: []sshInstall{{SSH: "/usr/bin/ssh", SSHD: "/usr/sbin/sshd"}}, OpenSSL: []string{"/usr/bin/openssl"}}
 	if runtime.GOOS == "linux" {
 		t.Dpkg, t.Rpm, t.PolicyDir = "/usr/bin/dpkg-query", "/usr/bin/rpm", "/etc/crypto-policies"
 	}
 	return t
 }
 
-// hostHints is what the file scan learned that decides whether the built-in
-// server list applies.
+// hostHints is what the file scan learned about sshd's configuration.
 type hostHints struct {
-	serverKex       bool // an sshd config file sets KexAlgorithms
-	serverConfigGap bool // an sshd config file could not be read
+	serverKex       bool   // an sshd config file sets a full KexAlgorithms list
+	serverKexMod    string // the first KexAlgorithms that adds (+, ^) or removes (-) defaults
+	serverConfigGap bool   // an sshd config file could not be read
 }
 
 const toolTimeout = 10 * time.Second
@@ -101,8 +120,12 @@ type host struct {
 // are not assigned.
 func scanHost(t hostTools, hints hostHints) ([]finding.Finding, []finding.Skip) {
 	h := &host{tools: t}
-	h.openssh(hints)
-	h.openssl()
+	for _, in := range t.SSH {
+		h.openssh(in, hints)
+	}
+	for _, p := range t.OpenSSL {
+		h.openssl(p)
+	}
 	h.packages()
 	h.policy()
 	return h.findings, h.skips
@@ -161,23 +184,28 @@ func names(list string, seps string) []string {
 	return out
 }
 
-func (h *host) openssh(hints hostHints) {
-	if !present(h.tools.SSH) {
+func (h *host) openssh(in sshInstall, hints hostHints) {
+	hasSSH, hasSSHD := present(in.SSH), present(in.SSHD)
+	if !hasSSH && !hasSSHD {
 		return
 	}
+	versionFrom := in.SSH
+	if !hasSSH {
+		versionFrom = in.SSHD // sshd -V, or the usage text of one too old for -V
+	}
 	version := ""
-	if out, errOut, ok := h.run(h.tools.SSH, "-V"); ok {
+	if out, errOut, ok := h.run(versionFrom, "-V"); ok {
 		if m := sshVersionRe.FindSubmatch(append(errOut, out...)); m != nil {
 			version = string(m[1])
 		}
 	}
 	builtIn, triedBuiltIn := []string(nil), false
 	compiled := func() []string {
-		if !triedBuiltIn {
+		if hasSSH && !triedBuiltIn {
 			triedBuiltIn = true
 			// -F none: compiled-in defaults only, no config files (and so no
 			// Match exec). No DNS lookups; -G never connects.
-			if out, _, ok := h.run(h.tools.SSH, "-G", "-F", "none", "-o", "CanonicalizeHostname=no", "localhost"); ok {
+			if out, _, ok := h.run(in.SSH, "-G", "-F", "none", "-o", "CanonicalizeHostname=no", "localhost"); ok {
 				if m := gKexRe.FindSubmatch(out); m != nil {
 					builtIn = names(string(m[1]), ",")
 				}
@@ -186,47 +214,121 @@ func (h *host) openssh(hints hostHints) {
 		return builtIn
 	}
 	pqCapable := ""
-	client, clientPath, clientSrc := []string(nil), filepath.ToSlash(h.tools.SSH), "built-in"
-	if b, p := h.readPolicy("openssh.config"); b != nil {
-		if m := policyKexRe.FindSubmatch(b); m != nil {
-			client, clientPath, clientSrc = names(string(m[1]), ","), filepath.ToSlash(p), "crypto-policy"
+	if hasSSH {
+		client, clientPath, clientSrc := []string(nil), filepath.ToSlash(in.SSH), "built-in"
+		if b, p := h.readPolicy("openssh.config"); b != nil {
+			if m := policyKexRe.FindSubmatch(b); m != nil {
+				client, clientPath, clientSrc = names(string(m[1]), ","), filepath.ToSlash(p), "crypto-policy"
+			}
+		}
+		if client == nil {
+			client = compiled()
+		}
+		if len(client) > 0 {
+			h.kexDefault("local.config.ssh-default", clientPath, "OpenSSH client key exchange default", client, true, clientSrc, version, "")
+		}
+		if clientSrc == "built-in" && len(client) > 0 {
+			pqCapable = strconv.FormatBool(anyPQ(client))
 		}
 	}
-	if client == nil {
-		client = compiled()
-	}
-	if len(client) > 0 {
-		h.kexDefault("local.config.ssh-default", clientPath, "OpenSSH client key exchange default", client, true, clientSrc, version)
-	}
-	if clientSrc == "built-in" && len(client) > 0 {
-		pqCapable = strconv.FormatBool(anyPQ(client))
-	} else if version != "" {
-		pqCapable = atLeast(version, 9, 0)
+	if pqCapable == "" && version != "" {
+		pqCapable = atLeast(version, 8, 5) // a hybrid has been in the default list since 8.5
 	}
 	if version != "" {
-		h.lib("openssh", version, filepath.ToSlash(h.tools.SSH), "", pqCapable)
+		h.lib("openssh", version, filepath.ToSlash(versionFrom), "", pqCapable)
 	}
-	if !present(h.tools.SSHD) || hints.serverKex || hints.serverConfigGap {
-		return
+	if hasSSHD && !hints.serverKex {
+		h.serverDefault(in, hints, version, compiled)
 	}
-	server, serverPath, serverSrc := []string(nil), filepath.ToSlash(h.tools.SSHD), "built-in"
+}
+
+// serverDefault records the key exchange sshd offers when its configuration
+// sets no full KexAlgorithms list.
+func (h *host) serverDefault(in sshInstall, hints hostHints, version string, compiled func() []string) {
+	path := filepath.ToSlash(in.SSHD)
+	// sshd -T prints the configuration sshd would run with, the exact list.
+	// It needs the host keys, so it works for root or an administrator only;
+	// otherwise sshd exits with an error and the list is worked out below.
+	if out, _, err := runTool(in.SSHD, "-T"); err == nil {
+		if m := gKexRe.FindSubmatch(out); m != nil {
+			if list := names(string(m[1]), ","); len(list) > 0 {
+				h.kexDefault("local.config.sshd-default", path, "OpenSSH server key exchange default", list, false, "sshd -T", version, "")
+				return
+			}
+		}
+	}
+	if hints.serverConfigGap {
+		return // an unread config file may set the list
+	}
+	server, src := []string(nil), "built-in"
 	if b, p := h.readPolicy("opensshserver.config"); b != nil {
 		if m := policyKexRe.FindSubmatch(b); m != nil {
-			server, serverPath, serverSrc = names(string(m[1]), ","), filepath.ToSlash(p), "crypto-policy"
+			server, path, src = names(string(m[1]), ","), filepath.ToSlash(p), "crypto-policy"
 		}
 	}
 	if server == nil {
-		server = compiled() // OpenSSH's server and client defaults are one list
+		server = compiled()
+		if atLeast(version, 10, 0) == "true" {
+			// From 10.0 sshd leaves finite-field Diffie-Hellman out of its
+			// defaults; the client keeps it.
+			server = slices.DeleteFunc(slices.Clone(server), func(n string) bool { return strings.HasPrefix(n, "diffie-hellman-") })
+		}
+	}
+	mod := ""
+	if len(server) > 0 && hints.serverKexMod != "" {
+		server, mod = modifyKex(server, hints.serverKexMod)
 	}
 	if len(server) > 0 {
-		h.kexDefault("local.config.sshd-default", serverPath, "OpenSSH server key exchange default", server, false, serverSrc, version)
+		h.kexDefault("local.config.sshd-default", path, "OpenSSH server key exchange default", server, false, src, version, mod)
 	}
+}
+
+var kexPatternRe = regexp.MustCompile(`^[A-Za-z0-9@._+*?-]{1,80}$`)
+
+// modifyKex applies an sshd_config KexAlgorithms that starts with "+"
+// (append), "^" (prepend) or "-" (remove; wildcards allowed) to a default
+// list, and returns the list and the modifier as applied.
+func modifyKex(list []string, mod string) ([]string, string) {
+	op, rest := mod[0], mod[1:]
+	var pats []string
+	for _, p := range strings.Split(rest, ",") {
+		if kexPatternRe.MatchString(p) {
+			pats = append(pats, p)
+		}
+	}
+	if len(pats) == 0 {
+		return list, ""
+	}
+	var out []string
+	switch op {
+	case '-':
+		out = slices.DeleteFunc(slices.Clone(list), func(n string) bool {
+			return slices.ContainsFunc(pats, func(p string) bool { ok, _ := path.Match(p, n); return ok })
+		})
+	case '+':
+		out = slices.Clone(list)
+		for _, p := range pats {
+			if !slices.Contains(out, p) {
+				out = append(out, p)
+			}
+		}
+	case '^':
+		out = slices.Clone(pats)
+		for _, n := range list {
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	default:
+		return list, ""
+	}
+	return out, string(op) + strings.Join(pats, ",")
 }
 
 // kexDefault records the key exchange a default list leads to. A client
 // negotiates its first algorithm the server also supports; a server offers
 // its whole list, so it counts as post-quantum when any entry is.
-func (h *host) kexDefault(detector, path, evidence string, list []string, client bool, source, version string) {
+func (h *host) kexDefault(detector, path, evidence string, list []string, client bool, source, version, modifier string) {
 	pick := ""
 	for _, n := range list {
 		alg, _, _, ok := code.SSHKex(n)
@@ -249,7 +351,7 @@ func (h *host) kexDefault(detector, path, evidence string, list []string, client
 	}
 	alg, curve, size, _ := code.SSHKex(pick)
 	h.add(finding.Finding{Path: path, Algorithm: alg, Curve: curve, KeySize: size, Use: "key-exchange", Detector: detector, Evidence: evidence},
-		map[string]string{"setting": pick, "offered": capList(list), "source": source, "version": version})
+		map[string]string{"setting": pick, "offered": capList(list), "source": source, "version": version, "modifier": modifier})
 }
 
 func quantumSafe(alg string) bool {
@@ -273,11 +375,11 @@ func capList(list []string) string {
 	return s
 }
 
-func (h *host) openssl() {
-	if !present(h.tools.OpenSSL) {
+func (h *host) openssl(bin string) {
+	if !present(bin) {
 		return
 	}
-	out, _, ok := h.run(h.tools.OpenSSL, "version")
+	out, _, ok := h.run(bin, "version")
 	if !ok {
 		return
 	}
@@ -290,7 +392,7 @@ func (h *host) openssl() {
 		return
 	}
 	family, version := strings.ToLower(m[1]), m[2]
-	path := filepath.ToSlash(h.tools.OpenSSL)
+	path := filepath.ToSlash(bin)
 	pq := ""
 	if family == "openssl" {
 		pq = atLeast(version, 3, 5)
@@ -337,12 +439,17 @@ func (h *host) openssl() {
 
 // Packages queried, and the library each belongs to.
 var (
-	dpkgPatterns = []string{"openssl", "libssl*", "libgnutls*", "libnss3", "libgcrypt*", "libwolfssl*", "libbotan*", "libmbedtls*", "libmbedcrypto*", "libsodium*", "liboqs*", "openssh-client", "openssh-server"}
-	rpmPackages  = []string{"openssl", "openssl-libs", "gnutls", "nss", "libgcrypt", "wolfssl", "botan2", "botan3", "mbedtls", "libsodium", "liboqs", "openssh", "openssh-clients", "openssh-server"}
-	libFamilies  = []struct{ prefix, library string }{
+	dpkgPatterns = []string{"openssl", "openssl-provider-*", "libssl*", "libgnutls*", "libnss3", "libgcrypt*", "libwolfssl*", "libbotan*", "libmbedtls*", "libmbedcrypto*", "libsodium*", "liboqs*",
+		"libnettle*", "libhogweed*", "libssh-*", "libssh2-*", "libkrb5-*", "libk5crypto*", "gnupg", "gpg", "cryptsetup", "libcryptsetup*", "openssh-client", "openssh-server"}
+	rpmPackages = []string{"openssl", "openssl-libs", "openssl-fips-provider", "gnutls", "nss", "libgcrypt", "wolfssl", "botan2", "botan3", "mbedtls", "libsodium", "liboqs",
+		"nettle", "libssh", "libssh2", "krb5-libs", "gnupg2", "cryptsetup", "cryptsetup-libs", "openssh", "openssh-clients", "openssh-server"}
+	libFamilies = []struct{ prefix, library string }{
 		{"libssl", "openssl"}, {"openssl", "openssl"}, {"openssh", "openssh"}, {"libgnutls", "gnutls"}, {"gnutls", "gnutls"},
 		{"libnss3", "nss"}, {"nss", "nss"}, {"libgcrypt", "libgcrypt"}, {"libwolfssl", "wolfssl"}, {"wolfssl", "wolfssl"},
 		{"libbotan", "botan"}, {"botan", "botan"}, {"libmbed", "mbedtls"}, {"mbedtls", "mbedtls"}, {"libsodium", "libsodium"}, {"liboqs", "liboqs"},
+		{"libnettle", "nettle"}, {"libhogweed", "nettle"}, {"nettle", "nettle"}, {"libssh2", "libssh2"}, {"libssh", "libssh"},
+		{"libkrb5", "krb5"}, {"libk5crypto", "krb5"}, {"krb5", "krb5"}, {"gnupg", "gnupg"}, {"gpg", "gnupg"},
+		{"libcryptsetup", "cryptsetup"}, {"cryptsetup", "cryptsetup"},
 	}
 )
 
@@ -388,7 +495,7 @@ func (h *host) packages() {
 		case "openssl":
 			pq = atLeast(version, 3, 5)
 		case "openssh":
-			pq = atLeast(version, 9, 0)
+			pq = atLeast(version, 8, 5)
 		case "liboqs":
 			pq = "true"
 		}

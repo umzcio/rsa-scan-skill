@@ -131,7 +131,7 @@ type walker struct {
 	hints    hostHints
 }
 
-var kexDirectiveRe = regexp.MustCompile(`(?im)^\s*KexAlgorithms[\s=]`)
+var kexDirectiveRe = regexp.MustCompile(`(?im)^[ \t]*KexAlgorithms(?:[ \t]*=[ \t]*|[ \t]+)(\S+)`)
 
 func scanFiles(opt Options, exclude []string) ([]finding.Finding, finding.Coverage, hostHints) {
 	home := opt.Home
@@ -330,8 +330,16 @@ func (w *walker) file(path string, o origin, size int64) {
 	case classKey:
 		w.codeKeys(code.File{Rel: rel, Abs: path, Data: data, Kind: "keymaterial"})
 	default:
-		if class == classSSHD && kexDirectiveRe.Match(data) {
-			w.hints.serverKex = true
+		if class == classSSHD {
+			for _, m := range kexDirectiveRe.FindAllSubmatch(data, -1) {
+				if v := string(m[1]); strings.ContainsAny(v[:1], "+-^") {
+					if w.hints.serverKexMod == "" { // sshd keeps the first value it reads
+						w.hints.serverKexMod = v
+					}
+				} else {
+					w.hints.serverKex = true
+				}
+			}
 		}
 		kind := code.FileKind(class)
 		if class == classWebConf {

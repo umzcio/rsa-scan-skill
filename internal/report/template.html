@@ -512,6 +512,9 @@ pre.evidence { margin: 0; padding: 10px 12px; background: var(--surface-2); bord
   function algUnknown(r) { return !str(r.algorithm) && !r.passes && !r.weakToday; }
   function location(r) { return str(r.path) + (r.line ? ':' + r.line : ''); }
   function algText(r) {
+    var at = r.attrs || {};
+    // An installed library: name it and its version instead.
+    if (!str(r.algorithm) && r.use === 'dependency' && str(at.library)) return str(at.library) + (str(at.version) ? ' ' + str(at.version) : '');
     var a = str(r.algorithm) || 'Unknown algorithm';
     if (r.curve && str(r.curve) !== a) return a + ' ' + str(r.curve);
     if (r.keySize) return a + '-' + r.keySize;

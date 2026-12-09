@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -15,6 +16,34 @@ import (
 
 // Version is overridable with -ldflags "-X main.Version=...".
 var Version = "dev"
+
+// A plain go build of a git checkout records its commit: "dev+1896d8d", with
+// "-dirty" when the tree had uncommitted changes.
+func init() {
+	if Version != "dev" {
+		return
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return
+	}
+	rev, dirty := "", false
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if len(rev) < 7 {
+		return
+	}
+	Version += "+" + rev[:7]
+	if dirty {
+		Version += "-dirty"
+	}
+}
 
 const usage = "usage: rsa-scan <scan|report|rules|version> [flags]\n"
 

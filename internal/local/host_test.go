@@ -18,6 +18,7 @@ func fakeTools(t *testing.T, names ...string) hostTools {
 	t.Helper()
 	dir := t.TempDir()
 	tools := hostTools{PolicyDir: filepath.Join(dir, "crypto-policies")}
+	var in sshInstall
 	for _, n := range names {
 		p := filepath.Join(dir, n)
 		if err := os.WriteFile(p, nil, 0o755); err != nil {
@@ -25,16 +26,19 @@ func fakeTools(t *testing.T, names ...string) hostTools {
 		}
 		switch n {
 		case "ssh":
-			tools.SSH = p
+			in.SSH = p
 		case "sshd":
-			tools.SSHD = p
+			in.SSHD = p
 		case "openssl":
-			tools.OpenSSL = p
+			tools.OpenSSL = []string{p}
 		case "dpkg-query":
 			tools.Dpkg = p
 		case "rpm":
 			tools.Rpm = p
 		}
+	}
+	if in != (sshInstall{}) {
+		tools.SSH = []sshInstall{in}
 	}
 	return tools
 }
@@ -107,14 +111,14 @@ func TestHostBuiltInDefaults(t *testing.T) {
 		t.Fatalf("skips: %+v", skips)
 	}
 	client := one(t, fds, "local.config.ssh-default")
-	if client.Algorithm != "X25519MLKEM768" || client.Use != "key-exchange" || client.Control != "you" || client.Path != filepath.ToSlash(tools.SSH) {
+	if client.Algorithm != "X25519MLKEM768" || client.Use != "key-exchange" || client.Control != "you" || client.Path != filepath.ToSlash(tools.SSH[0].SSH) {
 		t.Errorf("client default: %+v", client)
 	}
 	if client.Attrs["source"] != "built-in" || client.Attrs["version"] != "9.9p1" || !strings.HasPrefix(client.Attrs["offered"], "mlkem768x25519-sha256,") {
 		t.Errorf("client attrs: %+v", client.Attrs)
 	}
 	server := one(t, fds, "local.config.sshd-default")
-	if server.Algorithm != "X25519MLKEM768" || server.Path != filepath.ToSlash(tools.SSHD) {
+	if server.Algorithm != "X25519MLKEM768" || server.Path != filepath.ToSlash(tools.SSH[0].SSHD) {
 		t.Errorf("server default: %+v", server)
 	}
 	tls := one(t, fds, "local.config.tls-default")
@@ -240,7 +244,7 @@ func TestHostPackagesDpkg(t *testing.T) {
 	tools := fakeTools(t, "dpkg-query", "rpm")
 	calls := fakeRun(t, map[string]toolReply{
 		"dpkg-query -W": {
-			out: "libssl3t64\t3.5.1-1ubuntu1\tii \nopenssh-server\t1:9.6p1-3ubuntu13.5\tii \nlibgnutls30\t3.8.3-1\trc \nliboqs7\t0.12.0-1\tii \nlibsodium23\t1.0.18-1\tii \n",
+			out: "libssl3t64\t3.5.1-1ubuntu1\tii \nopenssh-server\t1:8.9p1-3ubuntu0.10\tii \nlibssh-4\t0.9.6-2ubuntu0.22.04.3\tii \nlibnettle8\t3.7.3-1build2\tii \nlibkrb5-3\t1.19.2-2ubuntu0.4\tii \ngnupg\t2.2.27-3ubuntu2.1\tii \nlibssh2-1\t1.10.0-3\tii \nlibgnutls30\t3.8.3-1\trc \nliboqs7\t0.12.0-1\tii \nlibsodium23\t1.0.18-1\tii \n",
 			err: &exec.ExitError{}, // dpkg-query exits 1 when one pattern matches nothing
 		},
 	})
@@ -257,7 +261,10 @@ func TestHostPackagesDpkg(t *testing.T) {
 		t.Errorf("libssl: %+v", d)
 	}
 	if d := dep(t, fds, "openssh"); d.Attrs["pqCapable"] != "true" {
-		t.Errorf("openssh-server 9.6: %+v", d)
+		t.Errorf("openssh-server 8.9 (sntrup761 is in its default list, as ssh -G shows): %+v", d)
+	}
+	for _, lib := range []string{"libssh", "libssh2", "nettle", "krb5", "gnupg"} {
+		dep(t, fds, lib)
 	}
 	if d := dep(t, fds, "liboqs"); d.Attrs["pqCapable"] != "true" {
 		t.Errorf("liboqs: %+v", d)
@@ -275,7 +282,7 @@ func TestHostPackagesDpkg(t *testing.T) {
 func TestHostPackagesRpm(t *testing.T) {
 	tools := fakeTools(t, "rpm")
 	fakeRun(t, map[string]toolReply{
-		"rpm -q": {out: "package gnutls is not installed\nopenssl-libs\t3.2.2-6.el9\nopenssh-server\t8.7p1-38.el9\n", err: &exec.ExitError{}},
+		"rpm -q": {out: "package gnutls is not installed\nopenssl-libs\t3.2.2-6.el9\nopenssh-server\t8.4p1-5.el8\n", err: &exec.ExitError{}},
 	})
 	fds, skips := scanHost(tools, hostHints{})
 	if len(skips) != 0 {
@@ -285,7 +292,7 @@ func TestHostPackagesRpm(t *testing.T) {
 		t.Errorf("openssl-libs: %+v", d)
 	}
 	if d := dep(t, fds, "openssh"); d.Attrs["pqCapable"] != "false" {
-		t.Errorf("openssh 8.7: %+v", d)
+		t.Errorf("openssh 8.4: %+v", d)
 	}
 	if len(byDetector(fds, "local.dep.package")) != 2 {
 		t.Errorf("want 2 packages: %+v", fds)
@@ -309,7 +316,7 @@ func TestHostToolFailures(t *testing.T) {
 	if d := dep(t, fds, "openssh"); d.Attrs["pqCapable"] != "true" {
 		t.Errorf("openssh: %+v", d)
 	}
-	want := map[string]finding.SkipReason{"tool:" + filepath.ToSlash(tools.SSH): "timeout", "tool:" + filepath.ToSlash(tools.OpenSSL): "unreadable"}
+	want := map[string]finding.SkipReason{"tool:" + filepath.ToSlash(tools.SSH[0].SSH): "timeout", "tool:" + filepath.ToSlash(tools.OpenSSL[0]): "unreadable"}
 	if len(skips) != len(want) {
 		t.Fatalf("skips: %+v", skips)
 	}
@@ -398,8 +405,13 @@ func TestHostHintsFromFiles(t *testing.T) {
 	}
 	write(filepath.Join(ssh, "sshd_config.d", "10-pq.conf"), "  kexalgorithms=-diffie-hellman-group14-sha256\n")
 	_, _, h = scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, nil)
+	if h.serverKex || h.serverKexMod != "-diffie-hellman-group14-sha256" {
+		t.Errorf("removal list in sshd_config.d: %+v", h)
+	}
+	write(filepath.Join(ssh, "sshd_config.d", "20-full.conf"), "KexAlgorithms curve25519-sha256\n")
+	_, _, h = scanFiles(Options{Home: t.TempDir(), SystemRoots: []string{sys}}, nil)
 	if !h.serverKex {
-		t.Errorf("directive in sshd_config.d missed: %+v", h)
+		t.Errorf("full list in sshd_config.d missed: %+v", h)
 	}
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		return // permission bits do not block reads here
@@ -424,13 +436,107 @@ func TestHostRealTools(t *testing.T) {
 	for _, f := range fds {
 		t.Logf("%s %s %s %v", f.Detector, f.Path, f.Algorithm, f.Attrs)
 	}
-	if present(tools.SSH) {
-		one(t, fds, "local.config.ssh-default")
-		dep(t, fds, "openssh")
+	for _, in := range tools.SSH {
+		if present(in.SSH) {
+			if len(byDetector(fds, "local.config.ssh-default")) == 0 {
+				t.Error("no ssh-default for " + in.SSH)
+			}
+			dep(t, fds, "openssh")
+		}
 	}
 	if present(tools.Dpkg) || present(tools.Rpm) {
 		if len(byDetector(fds, "local.dep.package")) == 0 {
 			t.Error("no crypto library packages found")
 		}
+	}
+}
+
+const ossh10 = "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org," +
+	"ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256"
+
+// TestHostServerListFromSSHDT: where sshd -T works (root or administrator)
+// its list is used as is.
+func TestHostServerListFromSSHDT(t *testing.T) {
+	fakeRun(t, map[string]toolReply{
+		"ssh -V":  {errOut: "OpenSSH_10.0p2\n"},
+		"ssh -G":  {out: "kexalgorithms " + ossh10 + "\n"},
+		"sshd -T": {out: "port 22\nkexalgorithms sntrup761x25519-sha512,curve25519-sha256,ecdh-sha2-nistp384\n"},
+	})
+	fds, _ := scanHost(fakeTools(t, "ssh", "sshd"), hostHints{serverKexMod: "-ecdh-sha2-nistp256"})
+	s := one(t, fds, "local.config.sshd-default")
+	if s.Attrs["source"] != "sshd -T" || s.Attrs["offered"] != "sntrup761x25519-sha512,curve25519-sha256,ecdh-sha2-nistp384" || s.Attrs["modifier"] != "" || s.Algorithm != "SNTRUP761X25519" {
+		t.Errorf("server: %+v", s)
+	}
+}
+
+// TestHostServer10DropsFiniteFieldDH: from OpenSSH 10.0 the server's default
+// list is the client's without diffie-hellman-*.
+func TestHostServer10DropsFiniteFieldDH(t *testing.T) {
+	for _, tc := range []struct{ version, want string }{
+		{"10.0p2", "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521"},
+		{"9.9p1", ossh10[:300][:strings.LastIndexByte(ossh10[:300], ',')]},
+	} {
+		fakeRun(t, map[string]toolReply{
+			"ssh -V":  {errOut: "OpenSSH_" + tc.version + "\n"},
+			"ssh -G":  {out: "kexalgorithms " + ossh10 + "\n"},
+			"sshd -T": {errOut: "sshd: no hostkeys available -- exiting.\n", err: &exec.ExitError{}},
+		})
+		fds, skips := scanHost(fakeTools(t, "ssh", "sshd"), hostHints{})
+		if len(skips) != 0 {
+			t.Fatalf("skips: %+v", skips)
+		}
+		s := one(t, fds, "local.config.sshd-default")
+		if s.Attrs["offered"] != tc.want || s.Attrs["source"] != "built-in" {
+			t.Errorf("%s: offered %q", tc.version, s.Attrs["offered"])
+		}
+		if c := one(t, fds, "local.config.ssh-default"); !strings.Contains(c.Attrs["offered"], "diffie-hellman-group-exchange-sha256") {
+			t.Errorf("%s: client lost DH: %+v", tc.version, c.Attrs)
+		}
+	}
+}
+
+// TestHostServerModifier: a KexAlgorithms starting with -, + or ^ changes the
+// defaults rather than replacing them, so the server row stays, adjusted.
+func TestHostServerModifier(t *testing.T) {
+	const list = "sntrup761x25519-sha512,mlkem768x25519-sha256,curve25519-sha256,ecdh-sha2-nistp256,ecdh-sha2-nistp384"
+	for _, tc := range []struct{ mod, offered, applied, alg string }{
+		{"-diffie-hellman-group14-sha1,ecdh-sha2-nistp256", "sntrup761x25519-sha512,mlkem768x25519-sha256,curve25519-sha256,ecdh-sha2-nistp384", "-diffie-hellman-group14-sha1,ecdh-sha2-nistp256", "SNTRUP761X25519"},
+		{"-sntrup761*,mlkem*", "curve25519-sha256,ecdh-sha2-nistp256,ecdh-sha2-nistp384", "-sntrup761*,mlkem*", "X25519"},
+		{"+diffie-hellman-group14-sha1,curve25519-sha256", list + ",diffie-hellman-group14-sha1", "+diffie-hellman-group14-sha1,curve25519-sha256", "SNTRUP761X25519"},
+		{"^curve25519-sha256", "curve25519-sha256,sntrup761x25519-sha512,mlkem768x25519-sha256,ecdh-sha2-nistp256,ecdh-sha2-nistp384", "^curve25519-sha256", "SNTRUP761X25519"},
+		{"-$(evil)", list, "", "SNTRUP761X25519"},
+	} {
+		fakeRun(t, map[string]toolReply{"ssh -V": {errOut: "OpenSSH_9.9p1\n"}, "ssh -G": {out: "kexalgorithms " + list + "\n"}})
+		fds, _ := scanHost(fakeTools(t, "ssh", "sshd"), hostHints{serverKexMod: tc.mod})
+		s := one(t, fds, "local.config.sshd-default")
+		if s.Attrs["offered"] != tc.offered || s.Attrs["modifier"] != tc.applied || s.Algorithm != tc.alg {
+			t.Errorf("%s: %+v %+v", tc.mod, s.Algorithm, s.Attrs)
+		}
+	}
+}
+
+// TestHostSeveralInstalls: each OpenSSH build gets its own rows, and a server
+// installed without its client still gets a library row from sshd -V.
+func TestHostSeveralInstalls(t *testing.T) {
+	a, b := fakeTools(t, "ssh"), fakeTools(t, "sshd")
+	fakeRun(t, map[string]toolReply{
+		"ssh -V":  {errOut: "OpenSSH_10.6p2\n"},
+		"ssh -G":  {out: "kexalgorithms " + ossh10 + "\n"},
+		"sshd -V": {errOut: "unknown option -- V\nOpenSSH_for_Windows_8.6p1, LibreSSL 3.4.3\nusage: sshd [-46DdeiqTt]\n", err: &exec.ExitError{}},
+		"sshd -T": {err: &exec.ExitError{}},
+	})
+	fds, skips := scanHost(hostTools{SSH: []sshInstall{a.SSH[0], b.SSH[0]}}, hostHints{})
+	if len(skips) != 0 {
+		t.Fatalf("skips: %+v", skips)
+	}
+	if c := one(t, fds, "local.config.ssh-default"); c.Path != filepath.ToSlash(a.SSH[0].SSH) {
+		t.Errorf("client: %+v", c)
+	}
+	deps := byDetector(fds, "local.dep.openssh")
+	if len(deps) != 2 || deps[1].Path != filepath.ToSlash(b.SSH[0].SSHD) || deps[1].Attrs["version"] != "8.6p1" || deps[1].Attrs["pqCapable"] != "true" {
+		t.Errorf("deps: %+v", deps)
+	}
+	if got := byDetector(fds, "local.config.sshd-default"); len(got) != 0 {
+		t.Errorf("server list guessed without its client's -G: %+v", got)
 	}
 }

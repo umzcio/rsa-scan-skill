@@ -216,11 +216,26 @@ func SSHKex(name string) (alg, curve string, keySize int, ok bool) {
 	return "", "", 0, false
 }
 
+// addedAlgorithms returns the names an OpenSSH algorithm list puts in effect.
+// A leading "+" or "^" (append or prepend to the defaults) applies to the
+// whole list, as does "-", which only removes defaults and so adds nothing.
+func addedAlgorithms(list string) (string, bool) {
+	list = strings.TrimSpace(list)
+	if strings.HasPrefix(list, "-") {
+		return "", false
+	}
+	return strings.TrimLeft(list, "+^"), true
+}
+
 func kexFindings(mk mkFunc, detector, list string) []finding.Finding {
+	list, ok := addedAlgorithms(list)
+	if !ok {
+		return nil
+	}
 	var out []finding.Finding
 	for _, e := range strings.Split(list, ",") {
-		e = strings.TrimLeft(strings.TrimSpace(e), "+^")
-		if e == "" || strings.HasPrefix(e, "-") {
+		e = strings.TrimSpace(e)
+		if e == "" {
 			continue
 		}
 		alg, curve, size, ok := SSHKex(e)
@@ -237,10 +252,14 @@ func kexFindings(mk mkFunc, detector, list string) []finding.Finding {
 }
 
 func hostAlgFindings(mk mkFunc, detector, list string) []finding.Finding {
+	list, ok := addedAlgorithms(list)
+	if !ok {
+		return nil
+	}
 	var out []finding.Finding
 	for _, e := range strings.Split(list, ",") {
-		e = strings.TrimLeft(strings.TrimSpace(e), "+^")
-		if e == "" || strings.HasPrefix(e, "-") {
+		e = strings.TrimSpace(e)
+		if e == "" {
 			continue
 		}
 		name := strings.TrimSuffix(strings.TrimPrefix(e, "sk-"), "-cert-v01@openssh.com")

@@ -1,6 +1,7 @@
 package keyparse
 
 import (
+	"crypto/dsa" //nolint:staticcheck // DSA keys must still be recognized
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -10,6 +11,9 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/pem"
 	"fmt"
 	"math/big"
@@ -388,5 +392,50 @@ func TestAuthorizedKeysLineNumbers(t *testing.T) {
 	infos := ParseAuthorizedKeys(data)
 	if len(infos) != 2 || infos[0].Line != 3 || infos[1].Line != 5 {
 		t.Errorf("%+v", infos)
+	}
+}
+
+// x/crypto/ssh no longer reads ssh-dss, so a DSA host key and its .pub must be
+// read here, with the size of p and the OpenSSH fingerprint.
+func TestDSAInSSHFormats(t *testing.T) {
+	p := new(big.Int).Lsh(big.NewInt(1), 1023)
+	p.Add(p, big.NewInt(0x1234567))
+	pub := &dsa.PublicKey{Parameters: dsa.Parameters{P: p, Q: big.NewInt(0xfedcba9), G: big.NewInt(2)}, Y: big.NewInt(0x7654321)}
+	blob := marshalDSS(pub)
+	fp := dssFingerprint(blob)
+
+	line := "ssh-dss " + base64.StdEncoding.EncodeToString(blob) + " root@host\n"
+	if ki := one(t, []byte(line)); ki.Kind != KindSSHPublicKey || ki.Algorithm != "DSA" || ki.KeySize != 1024 || ki.Fingerprint != fp {
+		t.Errorf(".pub line: %+v", ki)
+	}
+
+	var v1 []byte
+	put := func(v []byte) { v1 = binary.BigEndian.AppendUint32(v1, uint32(len(v))); v1 = append(v1, v...) }
+	v1 = append(v1, "openssh-key-v1\x00"...)
+	put([]byte("none"))
+	put([]byte("none"))
+	put(nil)
+	v1 = binary.BigEndian.AppendUint32(v1, 1)
+	put(blob)
+	put([]byte("private part, not read"))
+	if ki := one(t, pemOf("OPENSSH PRIVATE KEY", v1)); ki.Kind != KindPrivateKey || ki.Algorithm != "DSA" || ki.KeySize != 1024 || ki.Fingerprint != fp {
+		t.Errorf("openssh private key: %+v", ki)
+	}
+
+	der, err := asn1.Marshal(struct {
+		Version       int
+		P, Q, G, Y, X *big.Int
+	}{0, pub.P, pub.Q, pub.G, pub.Y, big.NewInt(5)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ki := one(t, pemOf("DSA PRIVATE KEY", der)); ki.Algorithm != "DSA" || ki.KeySize != 1024 || ki.Fingerprint != fp {
+		t.Errorf("DSA PRIVATE KEY: %+v", ki)
+	}
+
+	for _, bad := range []string{"ssh-dss AAAA", "ssh-dss !!!", "ssh-dss " + base64.StdEncoding.EncodeToString(blob[:20])} {
+		if infos, _ := ParseBytes([]byte(bad)); len(infos) != 0 {
+			t.Errorf("%q parsed: %+v", bad, infos)
+		}
 	}
 }

@@ -71,8 +71,13 @@ looked at again; `notRescanned` lists those from places it did not cover
 Detectors ending in `-default` (`local.config.ssh-default`, `sshd-default`,
 `tls-default`) are the key exchange the machine uses wherever no config file
 sets one: `attrs.source` says whether it comes from the program's built-in
-list or the system crypto policy, `attrs.offered` holds the whole list and
-`attrs.version` the program's version. A client counts its first algorithm;
+list, the system crypto policy or (run as root or administrator) `sshd -T`,
+`attrs.offered` holds the whole list (cut at 300 characters) and
+`attrs.version` the program's version. `attrs.modifier` is an sshd_config
+`KexAlgorithms` starting with `+`, `-` or `^`, which changes the defaults
+rather than replacing them. Each OpenSSH or OpenSSL install found gets its
+own rows (on Windows also the Win32-OpenSSH install under Program Files and
+Git for Windows' ssh and openssl). A client counts its first algorithm;
 a server counts as post-quantum when it offers any post-quantum algorithm.
 The fix for a classical default is usually an OpenSSH or OpenSSL upgrade
 (hybrid by default from OpenSSH 9.0 and OpenSSL 3.5), or one config line.

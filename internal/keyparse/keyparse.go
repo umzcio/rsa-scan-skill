@@ -125,6 +125,9 @@ func fingerprint(pub any) string {
 	if sp, err := ssh.NewPublicKey(pub); err == nil {
 		return ssh.FingerprintSHA256(sp)
 	}
+	if k, ok := pub.(*dsa.PublicKey); ok {
+		return dssFingerprint(marshalDSS(k))
+	}
 	der, err := x509.MarshalPKIXPublicKey(pub)
 	if err != nil {
 		return ""
@@ -270,6 +273,10 @@ func parsePrivateDER(b *pem.Block) any {
 		if k, err := x509.ParseECPrivateKey(b.Bytes); err == nil {
 			return k
 		}
+	case "DSA PRIVATE KEY":
+		if k := parseDSAPrivateDER(b.Bytes); k != nil {
+			return k
+		}
 	case "PRIVATE KEY":
 		if k, err := x509.ParsePKCS8PrivateKey(b.Bytes); err == nil {
 			return k
@@ -293,6 +300,9 @@ func parseOpenSSH(b *pem.Block) KeyInfo {
 		return ki
 	}
 	if err != nil {
+		if k, ok := dssPublicKey(openSSHPublicBlob(b.Bytes)); ok {
+			return fromPub(KindPrivateKey, k)
+		}
 		return KeyInfo{Kind: KindPrivateKey}
 	}
 	pub := publicOf(raw)
@@ -329,7 +339,7 @@ func parseSSHLine(line []byte) (ki KeyInfo, ok bool) {
 	if err != nil {
 		_, _, k2, _, _, err2 := ssh.ParseKnownHosts(line)
 		if err2 != nil {
-			return ki, false
+			return dssLine(line)
 		}
 		key = k2
 	}

@@ -137,3 +137,20 @@ func TestDetectConfigSSHSntrupHybrid(t *testing.T) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
+
+// A leading "-" removes defaults from the whole list, so none of its names is
+// in use; "+" and "^" add every name.
+func TestDetectConfigSSHListModifiers(t *testing.T) {
+	data := []byte("KexAlgorithms -diffie-hellman-group14-sha1,ecdh-sha2-nistp256\n" +
+		"HostKeyAlgorithms -ssh-rsa,ecdsa-sha2-nistp256\n" +
+		"KexAlgorithms +diffie-hellman-group14-sha1,ecdh-sha2-nistp384\n" +
+		"HostKeyAlgorithms ^ssh-dss,ssh-rsa\n")
+	var got []string
+	for _, f := range DetectConfig(File{Rel: "sshd_config", Data: data, Kind: "config:sshd_config"}) {
+		got = append(got, f.Attrs["setting"])
+	}
+	want := []string{"diffie-hellman-group14-sha1", "ecdh-sha2-nistp384", "ssh-dss", "ssh-rsa"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
