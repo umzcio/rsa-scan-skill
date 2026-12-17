@@ -104,7 +104,7 @@ func runReport(args []string, stderr io.Writer) int {
 	if path == "" {
 		path = filepath.Join(filepath.Dir(in), "report.html")
 	}
-	if err = outfile.Dir(filepath.Dir(path)); err == nil {
+	if _, err = outfile.Dir(filepath.Dir(path)); err == nil {
 		err = outfile.Write(path, buf.Bytes(), true)
 	}
 	if err != nil {

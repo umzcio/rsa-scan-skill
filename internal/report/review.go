@@ -82,6 +82,12 @@ func LoadReview(path string) (Review, error) {
 		}
 		f.Detector = ReviewDetector
 	}
+	// The reviewer writes these by hand, but findings added here flow into
+	// the report beside scanner findings; they get the same one-line,
+	// capped treatment so no entry can break the listing either way.
+	for i := range rev.Added {
+		sanitizeAddedFinding(&rev.Added[i])
+	}
 	finding.AssignIDs(rev.Added)
 	return rev, nil
 }

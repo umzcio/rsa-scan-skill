@@ -201,8 +201,12 @@ func jsonProp(name string, v any) (property, error) {
 	return property{name, string(b)}, err
 }
 
-// Marshal renders s as an indented CycloneDX 1.6 JSON document.
+// Marshal renders s as an indented CycloneDX 1.6 JSON document. Every
+// attacker-controlled string field is sanitized first (see
+// finding.SanitizeScan), so what is written decodes to one-line, capped
+// values whatever a scanned tree held.
 func Marshal(s finding.Scan) ([]byte, error) {
+	finding.SanitizeScan(&s)
 	serial, err := uuidV4()
 	if err != nil {
 		return nil, err
@@ -236,7 +240,11 @@ func Marshal(s finding.Scan) ([]byte, error) {
 	return json.MarshalIndent(b, "", "  ")
 }
 
-// Unmarshal is the inverse of Marshal.
+// Unmarshal is the inverse of Marshal. The document may come from an older
+// scanner version or from an untrusted file handed to `report --baseline`;
+// every attacker-controlled string field is sanitized on the way out (see
+// finding.SanitizeScan), so a decoded scan holds only one-line, capped
+// values.
 func Unmarshal(data []byte) (finding.Scan, error) {
 	var b bom
 	if err := json.Unmarshal(data, &b); err != nil {
@@ -313,5 +321,6 @@ func Unmarshal(data []byte) (finding.Scan, error) {
 		}
 		s.Findings = append(s.Findings, f)
 	}
+	finding.SanitizeScan(&s)
 	return s, nil
 }

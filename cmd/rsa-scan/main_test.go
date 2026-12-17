@@ -459,3 +459,55 @@ func TestScanCmdDefaultOutputPathRefusesToOverwrite(t *testing.T) {
 		t.Fatalf("second scan: code=%d stderr=%q", code, errs)
 	}
 }
+
+func TestScanCmdRefusesPlantedOutputFolder(t *testing.T) {
+	dir := t.TempDir()
+	src := dir // the scanned root must contain the default output folder
+	if err := os.WriteFile(filepath.Join(dir, "a.py"), []byte("import rsa\nrsa.generate_private_key(65537, 2048)\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) (string, int) {
+		cmd := exec.Command(testBin, args...)
+		cmd.Dir = dir
+		var errb strings.Builder
+		cmd.Stderr = &errb
+		err := cmd.Run()
+		if ee, ok := err.(*exec.ExitError); ok {
+			return errb.String(), ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return errb.String(), 0
+	}
+	// A "planted" output folder for today's date inside the scanned root: the
+	// scan refuses and writes nothing into it.
+	planted := filepath.Join(dir, "rsa-scan-output", time.Now().Format("2006-01-02"))
+	if err := os.MkdirAll(planted, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	errs, code := run("scan", "--code", src)
+	if code != 1 || !strings.Contains(errs, "already exists inside scanned root") {
+		t.Fatalf("planted folder: code=%d stderr=%q", code, errs)
+	}
+	// The explicit -o path is the admin's choice: a note, not a refusal.
+	out := filepath.Join(dir, "chosen", "inventory.cbom.json")
+	if err := os.MkdirAll(filepath.Dir(out), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	errs, code = run("scan", "--code", src, "-o", out)
+	if code != 0 || !strings.Contains(errs, "already exists; it was not created by this run") {
+		t.Fatalf("-o existing folder: code=%d stderr=%q", code, errs)
+	}
+	// Without a pre-existing folder there is no note and no refusal.
+	clean := t.TempDir()
+	cmd := exec.Command(testBin, "scan", "--code", src)
+	cmd.Dir = clean
+	var errb strings.Builder
+	cmd.Stderr = &errb
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("clean run: %v %q", err, errb.String())
+	}
+	if strings.Contains(errb.String(), "already exists") {
+		t.Fatalf("clean run printed the note: %q", errb.String())
+	}
+}

@@ -95,6 +95,34 @@ func runScan(args []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "rsa-scan scan: %v\n", errOutputExists(path))
 		return 1
 	}
+	// The output folder's companion files (findings.txt, review.json, …) are
+	// written by the agent with plain shell writes, which follow symlinks. A
+	// folder a scanned tree shipped for an upcoming date, holding links at
+	// those names, would redirect those writes at files outside the tree, so
+	// the default folder inside a scanned root must be one this run creates;
+	// an admin-chosen -o folder that pre-exists gets a note instead, and the
+	// skill tells the agent to pick a fresh folder unless the admin confirms
+	// the folder is theirs.
+	if fi, err := os.Lstat(filepath.Dir(path)); err == nil && fi.IsDir() {
+		dir := filepath.Dir(path)
+		absDir, absErr := filepath.Abs(dir)
+		if *out == "" && absErr == nil {
+			refused := false
+			for _, root := range roots {
+				if abs, err := filepath.Abs(root); err == nil && inTree(absDir, abs) {
+					fmt.Fprintf(stderr, "rsa-scan scan: output folder %s already exists inside scanned root %s\n"+
+						"  a scanned tree can plant it with symlinks at the companion file names;\n"+
+						"  use -o to pick a folder outside the scanned tree\n", dir, abs)
+					refused = true
+					break
+				}
+			}
+			if refused {
+				return 1
+			}
+		}
+		fmt.Fprintf(stderr, "rsa-scan scan: note: output folder %s already exists; it was not created by this run\n", dir)
+	}
 	host, _ := os.Hostname()
 	scan := finding.Scan{
 		ScannerVersion: Version, RulesVersion: r.Version, Profile: string(p), Host: host,
@@ -153,7 +181,7 @@ func runScan(args []string, stderr io.Writer) int {
 
 	b, err := cbom.Marshal(scan)
 	if err == nil {
-		if err = outfile.Dir(filepath.Dir(path)); err == nil {
+		if _, err = outfile.Dir(filepath.Dir(path)); err == nil {
 			err = outfile.Write(path, b, *force)
 		}
 		if errors.Is(err, outfile.ErrExist) {
@@ -171,6 +199,15 @@ func runScan(args []string, stderr io.Writer) int {
 
 func errOutputExists(path string) error {
 	return fmt.Errorf("output exists: %s (use --force to overwrite)", path)
+}
+
+// inTree reports whether path is dir itself or lies under it.
+func inTree(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (!strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != "..")
 }
 
 func readTargetsFile(path string) ([]live.Target, error) {

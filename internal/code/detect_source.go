@@ -89,6 +89,10 @@ func detectLine(f File, line, chunk []byte, lineNo int, pats []int) []finding.Fi
 	var hits []hit
 	for _, pi := range pats {
 		if loc := SourcePatterns[pi].Re.FindIndex(chunk); loc != nil && loc[0] < len(line) {
+			// A detector may match across the look-ahead lines in chunk (a
+			// \s* that runs over a newline), so loc[1] can be past len(line).
+			// Hits keep chunk offsets: superseded and build compare and slice
+			// chunk. Only evidence indexes the line, and it clamps there.
 			hits = append(hits, hit{pi, loc[0], loc[1]})
 		}
 	}
@@ -245,6 +249,9 @@ func callContext(chunk []byte, start int, stopAtSemi bool) []byte {
 // is cut, so the window cannot start inside a key block whose armor (and so
 // whose redaction) would fall outside it.
 func evidence(line []byte, h hit) string {
+	// h describes a match on line; a pattern may have matched into the
+	// look-ahead chunk past the line, so clamp before indexing.
+	h.end = min(h.end, len(line))
 	masked, start, end := maskLiterals(string(line), h.start, h.end)
 	h.start, h.end = start, end
 	s := finding.RedactUncapped(masked)

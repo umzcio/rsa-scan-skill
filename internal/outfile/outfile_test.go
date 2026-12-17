@@ -20,7 +20,7 @@ func mustPrivate(t *testing.T, path string) {
 
 func TestWriteIsPrivate(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := Dir(filepath.Join("rsa-scan-output", "2026-12-07")); err != nil {
+	if _, err := Dir(filepath.Join("rsa-scan-output", "2026-12-07")); err != nil {
 		t.Fatal(err)
 	}
 	mustPrivate(t, filepath.Join("rsa-scan-output", "2026-12-07"))
@@ -90,7 +90,7 @@ func TestDirRefusesSymlinkedFolder(t *testing.T) {
 	elsewhere := t.TempDir()
 	t.Chdir(dir)
 	symlinkOrSkip(t, elsewhere, "rsa-scan-output")
-	if err := Dir(filepath.Join("rsa-scan-output", "2026-12-07")); err == nil {
+	if _, err := Dir(filepath.Join("rsa-scan-output", "2026-12-07")); err == nil {
 		t.Fatal("Dir followed a symlinked rsa-scan-output")
 	}
 	if err := Write(filepath.Join("rsa-scan-output", "report.html"), []byte("x"), true); err == nil {

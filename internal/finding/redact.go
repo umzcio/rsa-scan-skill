@@ -39,6 +39,36 @@ func Redact(s string) string {
 	return s
 }
 
+// maxSanitizedRunes caps free-form captures such as a Terraform curve value
+// or a skip detail, which no detector pattern bounds.
+const maxSanitizedRunes = 512
+
+// Sanitize makes one attacker-controlled string safe to emit: one line of
+// visible text (see EscapeControls), printable non-ASCII kept, and runes
+// capped. Every string field of a finding, skip or scan that scanned files,
+// file names or remote peers control is sanitized before it is serialized,
+// not only evidence, which redaction already covers.
+func Sanitize(s string) string {
+	return SanitizeCapped(s, maxSanitizedRunes)
+}
+
+// SanitizeCapped is Sanitize with an explicit rune cap; cap <= 0 means no cap.
+func SanitizeCapped(s string, cap int) string {
+	s = EscapeControls(s)
+	if cap > 0 {
+		if r := []rune(s); len(r) > cap {
+			s = string(r[:cap])
+		}
+	}
+	return s
+}
+
+// EscapeOneLine is EscapeControls for text that is already redacted and
+// bounded; it only guarantees the one-line property.
+func EscapeOneLine(s string) string {
+	return EscapeControls(s)
+}
+
 // RedactUncapped is Redact without the length cap. Callers that cut a window
 // out of a long line redact the whole line with it first and cut afterwards,
 // so a window can never begin inside a key whose armor it cut off.

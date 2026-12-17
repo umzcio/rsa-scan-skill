@@ -28,19 +28,27 @@ var ErrExist = errors.New("output exists")
 // when a folder on the way from the working directory down to dir is a
 // symlink: a scanned repository could ship rsa-scan-output as a link that
 // sends the outputs somewhere else.
-func Dir(dir string) error {
+//
+// It reports whether dir already existed: a folder a scanned tree shipped
+// (with planted symlinks at companion file names) must not be reused as the
+// output folder, and mode bits alone cannot tell one apart from a folder an
+// earlier run created. Callers decide what a pre-existing folder means.
+func Dir(dir string) (existed bool, err error) {
 	if err := checkNoSymlinks(dir); err != nil {
-		return err
+		return false, err
 	}
-	_, err := os.Lstat(dir)
-	missing := errors.Is(err, fs.ErrNotExist)
+	_, lerr := os.Lstat(dir)
+	existed = lerr == nil
+	if lerr != nil && !errors.Is(lerr, fs.ErrNotExist) {
+		return false, lerr
+	}
 	if err := os.MkdirAll(dir, DirMode); err != nil {
-		return err
+		return existed, err
 	}
-	if missing {
-		return protect(dir, true)
+	if !existed {
+		return false, protect(dir, true)
 	}
-	return nil
+	return true, nil
 }
 
 // Write writes b to path, readable by the owner only from the start. With

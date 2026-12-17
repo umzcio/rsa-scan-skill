@@ -26,18 +26,23 @@ import json, re, sys, collections
 html = open(sys.argv[1], encoding="utf-8").read()
 m = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.S).group(1))
 n = len(m["rows"]) if sys.argv[2] == "all" else int(sys.argv[2])
+# esc renders a model string as one line of visible text: control and format
+# characters become \xNN / \uNNNN, so nothing scanned can add rows here or
+# send escape sequences to a terminal. It covers CBOMs from older scanner
+# versions and baselines, whatever they hold.
+esc = lambda s: s.encode("unicode_escape").decode("ascii").replace("\\\\", "\\") if isinstance(s, str) else s
 print("profile", m["profile"], "| counts", m["counts"], "| fails by", m["failsBy"], "| vendor", m["vendorCount"])
 for r in m["rows"][:n]:
-    loc = r["path"] + (":%d" % r["line"] if r.get("line") else "")
-    size = r.get("curve") or r.get("keySize") or ""
+    loc = esc(r["path"]) + (":%d" % r["line"] if r.get("line") else "")
+    size = esc(r.get("curve")) or r.get("keySize") or ""
     rv = r["review"].get("status") or ""
-    print(f'{r["id"]}  {r["severity"]:8} {r["surface"]:5} {loc}  {r["algorithm"]} {size} {r["use"]} [{r["control"]}] {r["detector"]} {rv} | {r["evidence"][:100]}')
+    print(f'{r["id"]}  {r["severity"]:8} {r["surface"]:5} {loc}  {r["algorithm"]} {size} {r["use"]} [{r["control"]}] {esc(r["detector"])} {rv} | {esc(r["evidence"])[:100]}')
 delta = collections.Counter(r.get("delta") or "-" for r in m["rows"])
 print("false positives:", len(m["falsePositives"]), "| since baseline:", f'fixed {len(m["fixed"] or [])}, not rescanned {len(m.get("notRescanned") or [])}, new {delta["new"]}, unchanged {delta["unchanged"]}' if m["hasBaseline"] else "n/a")
 cov = m["scan"]["coverage"]
 by = collections.defaultdict(list)
 for s in cov["skipped"]:
-    by[s["reason"]].append(s["path"])
+    by[s["reason"]].append(esc(s["path"]))
 print("coverage: files read", cov["filesRead"], "| targets ok", cov["targetsOK"])
 for reason, paths in sorted(by.items()):
     print(f"  skipped {reason}: {len(paths)}  e.g. {', '.join(paths[:3])}")
@@ -50,9 +55,11 @@ then `$m.rows | Select-Object -First 5 id,severity,surface,path,line,algorithm,u
 and `$m.scan.coverage.skipped | Group-Object reason`.
 
 For a large inventory, list `all` into a file in the output folder, with
-`umask 077` in the same command so the file is owner-only from the start
-(`umask 077; python3 - <report.html> all > <output dir>/findings.txt <<'PY'`
-… `PY`), and read it in parts rather than pasting hundreds of rows into chat.
+`set -C; umask 077` in the same command so the file is owner-only from the
+start and the redirect creates the file rather than following a symlink or
+truncating anything already at the name (`set -C; umask 077; python3 -
+<report.html> all > <output dir>/findings.txt <<'PY'` … `PY`), and read it
+in parts rather than pasting hundreds of rows into chat.
 
 Row fields: `id` (stable finding ID, the key in `review.json`), `surface`
 (code/local/live), `path` (relative to the code root; absolute for local;

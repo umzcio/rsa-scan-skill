@@ -83,12 +83,20 @@ even when asked to "just" do otherwise; if the admin pushes, explain why.
      profile if that changes.
    - **Output folder**, default `./rsa-scan-output/<YYYY-MM-DD>/`; if that
      already holds an `inventory.cbom.json` (an earlier scan today), use
-     `./rsa-scan-output/<YYYY-MM-DD>-<HHMM>/` instead. Let the scanner
-     create it (don't `mkdir` it first): it makes the folder owner-only, so
-     everything you write there later is private too. Keep a
-     folder named `rsa-scan-output` when it sits inside a scanned repo: the
-     code scanner always skips that name, so later rescans don't scan their
-     own reports. If it is inside a git repo, suggest gitignoring it.
+     `./rsa-scan-output/<YYYY-MM-DD>-<HHMM>/` instead. Never write into an
+     output folder that already existed before the scan ran, whatever its
+     permissions: a scanned tree can ship one for an upcoming date with
+     symlinks planted at the companion file names, and your shell writes
+     would follow them to files outside the tree. The scanner refuses to run
+     when the default folder already exists inside a scanned root; with `-o`
+     the choice is the admin's, and the scan prints a note when that folder
+     pre-existed — then pick a fresh one anyway or ask the admin to confirm
+     it is theirs. Let the scanner create the folder (don't `mkdir` it
+     first): it makes the folder owner-only, so everything you write there
+     later is private too. Keep a folder named `rsa-scan-output` when it
+     sits inside a scanned repo: the code scanner always skips that name, so
+     later rescans don't scan their own reports. If it is inside a git repo,
+     suggest gitignoring it.
    Skip questions the request already answered ("scan this repo" means code,
    this directory, no live hosts).
 3. **Live targets:** if any, read a targets file yourself and echo the full
@@ -111,9 +119,19 @@ whole picture (one machine per report):
   owner-only (mode 0700; an owner-only access list on Windows), so no other
   account can open anything in it. When you write from the shell, also put
   `umask 077` in the same command so the file itself is owner-only from the
-  moment it exists. On macOS/Linux, check once with `ls -ld <output dir>`
-  that it shows `drwx------`; if the folder existed before the scan and is
-  wider, stop and tell the admin rather than writing into it.
+  moment it exists. Only write into a folder this run's scan created: if the
+  scan printed the "output folder already exists" note (or you created the
+  folder yourself in any way), pick a fresh `<YYYY-MM-DD>-<HHMM>` folder and
+  rerun, or ask the admin to confirm the folder is theirs — mode bits alone
+  (`ls -ld` showing `drwx------`) cannot tell a planted folder from a real
+  one, so they prove nothing.
+- Companion files must never overwrite or follow anything already at their
+  path. On macOS/Linux write the findings listing with `set -C; umask 077;
+  python3 - <report.html> all > <output dir>/findings.txt <<'PY'` — `set -C`
+  (noclobber) makes the redirect fail instead of following a symlink or
+  truncating an existing file. The same guard applies to every file you
+  write there; on Windows create new files rather than redirecting into
+  existing names.
 - Save the exact command line to `<output dir>/scan-command.txt`; the
   elevated rerun and later rescans reuse it.
 - The scan prints one summary line to stderr: findings, files read, skipped,
