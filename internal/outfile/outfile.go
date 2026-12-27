@@ -4,6 +4,8 @@
 package outfile
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -37,18 +39,51 @@ func Dir(dir string) (existed bool, err error) {
 	if err := checkNoSymlinks(dir); err != nil {
 		return false, err
 	}
-	_, lerr := os.Lstat(dir)
-	existed = lerr == nil
-	if lerr != nil && !errors.Is(lerr, fs.ErrNotExist) {
+	fi, lerr := os.Lstat(dir)
+	if lerr == nil {
+		if !fi.IsDir() {
+			return true, fmt.Errorf("refusing to write under %s: it is not a folder", dir)
+		}
+		return true, nil
+	}
+	if !errors.Is(lerr, fs.ErrNotExist) {
 		return false, lerr
 	}
-	if err := os.MkdirAll(dir, DirMode); err != nil {
-		return existed, err
+	return false, mkdirAllPrivate(dir)
+}
+
+// mkdirAllPrivate creates dir and each missing parent, every one owner-only
+// from the instant it exists (mkdirPrivate). A folder that appears at one of
+// those names while this runs was made by someone else, and is refused
+// rather than adopted.
+func mkdirAllPrivate(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
 	}
-	if !existed {
-		return false, protect(dir, true)
+	var missing []string
+	for p := abs; ; p = filepath.Dir(p) {
+		_, err := os.Stat(p)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		missing = append(missing, p)
+		if filepath.Dir(p) == p {
+			break
+		}
 	}
-	return true, nil
+	for i := len(missing) - 1; i >= 0; i-- {
+		if err := mkdirPrivate(missing[i]); err != nil {
+			if errors.Is(err, fs.ErrExist) {
+				return fmt.Errorf("refusing to write under %s: it appeared while the output folder was being created", missing[i])
+			}
+			return err
+		}
+	}
+	return nil
 }
 
 // Write writes b to path, readable by the owner only from the start. With
@@ -76,18 +111,14 @@ func Write(path string, b []byte, overwrite bool) error {
 	return replace(path, b)
 }
 
-// create makes a new file with O_EXCL, which never follows a symlink.
+// create makes a new file, owner-only from the instant it exists, failing if
+// anything (a symlink included) is already at path.
 func create(path string, b []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, Mode)
+	f, err := createPrivate(path)
 	if errors.Is(err, fs.ErrExist) {
 		return ErrExist
 	}
 	if err != nil {
-		return err
-	}
-	if err := protect(path, false); err != nil {
-		f.Close()
-		os.Remove(path)
 		return err
 	}
 	if _, err := f.Write(b); err != nil {
@@ -102,21 +133,26 @@ func create(path string, b []byte) error {
 // path. A rename replaces whatever is at path, a symlink planted after the
 // check included, without touching what a link points to.
 func replace(path string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".rsa-scan-*.tmp") // mode 0600
-	if err != nil {
-		return err
+	var tmp *os.File
+	var name string
+	for try := 0; ; try++ {
+		var r [8]byte
+		if _, err := rand.Read(r[:]); err != nil {
+			return err
+		}
+		name = filepath.Join(filepath.Dir(path), ".rsa-scan-"+hex.EncodeToString(r[:])+".tmp")
+		var err error
+		if tmp, err = createPrivate(name); err == nil {
+			break
+		}
+		if !errors.Is(err, fs.ErrExist) || try >= 10 {
+			return err
+		}
 	}
-	name := tmp.Name()
-	fail := func(err error) error {
+	if _, err := tmp.Write(b); err != nil {
 		tmp.Close()
 		os.Remove(name)
 		return err
-	}
-	if err := protect(name, false); err != nil {
-		return fail(err)
-	}
-	if _, err := tmp.Write(b); err != nil {
-		return fail(err)
 	}
 	if err := tmp.Close(); err != nil {
 		os.Remove(name)

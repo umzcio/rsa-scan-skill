@@ -160,15 +160,39 @@ func DetectDeps(f File) []finding.Finding {
 }
 
 var (
-	plainVersionRe = regexp.MustCompile(`^[\w.^~<>=*+ -]{1,64}$`)
-	userinfoRe     = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]*@`)
+	plainVersionRe = regexp.MustCompile(`^[\w.^~<>=*+|,! -]{1,64}$`)
+	aliasVersionRe = regexp.MustCompile(`^(?:workspace|catalog):[\w.^~<>=*+ -]{0,64}$`)
+	urlSchemeRe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]{0,31}://`)
+	urlRestRe      = regexp.MustCompile(`^[A-Za-z0-9.\-\[\]:]{1,128}(?:/[A-Za-z0-9._~/-]{0,256})?$`)
 )
 
-// cleanVersion keeps ordinary version specs and scrubs anything else (git or
-// tarball URLs may carry credentials) before it reaches Attrs or Evidence.
+// cleanVersion keeps ordinary version specs. A URL (git or tarball) keeps
+// only its scheme, host and path: user information, query string and
+// fragment may all carry credentials, however they are written. Anything
+// else, or a URL that does not parse cleanly, is replaced as a whole.
 func cleanVersion(v string) string {
-	if plainVersionRe.MatchString(v) || v == "" {
+	if v == "" || plainVersionRe.MatchString(v) || aliasVersionRe.MatchString(v) {
 		return v
 	}
-	return finding.Redact(userinfoRe.ReplaceAllString(v, "${1}[REDACTED]@"))
+	scheme := urlSchemeRe.FindString(v)
+	if scheme == "" {
+		return "[REDACTED]"
+	}
+	rest := v[len(scheme):]
+	// User information ends at the last "@": a password may itself hold
+	// "@", "/", ":" or "#".
+	userinfo := false
+	if i := strings.LastIndexByte(rest, '@'); i >= 0 {
+		rest, userinfo = rest[i+1:], true
+	}
+	if i := strings.IndexAny(rest, "?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	if !urlRestRe.MatchString(rest) {
+		return "[REDACTED]"
+	}
+	if userinfo {
+		rest = "[REDACTED]@" + rest
+	}
+	return finding.Redact(scheme + rest)
 }

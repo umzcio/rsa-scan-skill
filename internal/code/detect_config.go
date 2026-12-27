@@ -52,12 +52,19 @@ func DetectConfig(f File) []finding.Finding {
 		if t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "//") {
 			continue
 		}
+		// The evidence is the same for every finding on the line, so it is
+		// redacted once: a list line can hold hundreds of thousands of entries.
+		ev, haveEv := "", false
 		mk := func(detector, alg string) finding.Finding {
+			if !haveEv {
+				ev, haveEv = finding.Redact(t), true
+			}
 			return finding.Finding{
 				Surface: "code", Path: f.Rel, Line: i + 1, Algorithm: alg,
-				Control: "you", Detector: detector, Evidence: finding.Redact(t),
+				Control: "you", Detector: detector, Evidence: ev,
 			}
 		}
+		lineStart := len(out)
 		out = append(out, detectJWT(mk, line)...)
 		if !isConfig {
 			continue
@@ -89,8 +96,32 @@ func DetectConfig(f File) []finding.Finding {
 			out = append(out, hostKeyFinding(mk, sshID, m[1])...)
 		}
 		out = append(out, detectIaC(mk, lines, i)...)
+		out = dedupeLine(out, lineStart)
 	}
 	return out
+}
+
+// dedupeLine drops findings from out[from:] that repeat an earlier one on
+// the same line: the same setting listed twice is one finding.
+func dedupeLine(out []finding.Finding, from int) []finding.Finding {
+	if len(out)-from < 2 {
+		return out
+	}
+	type key struct {
+		detector, alg, curve, setting, evidence string
+		size                                    int
+		use                                     finding.Use
+	}
+	seen := map[key]bool{}
+	kept := out[:from]
+	for _, fd := range out[from:] {
+		k := key{fd.Detector, fd.Algorithm, fd.Curve, strings.ToLower(fd.Attrs["setting"]), fd.Evidence, fd.KeySize, fd.Use}
+		if !seen[k] {
+			seen[k] = true
+			kept = append(kept, fd)
+		}
+	}
+	return kept
 }
 
 type mkFunc func(detector, alg string) finding.Finding
@@ -109,8 +140,13 @@ func detectJWT(mk mkFunc, line string) []finding.Finding {
 	fd := mk("code.config.jwt", "")
 	fd.Use = "signature"
 	// The line may sign with a literal secret (jwt.sign(p, "secret", ...)).
-	masked, _, _ := maskLiterals(line, loc[0], loc[1])
-	fd.Evidence = finding.Redact(strings.TrimSpace(masked))
+	if masked, _, ok := maskLiterals(line, "", loc[0], loc[1]-1, nil, 0); ok {
+		fd.Evidence = finding.Redact(strings.TrimSpace(masked))
+	} else {
+		// String boundaries on the line cannot be trusted: show the match
+		// alone, which the pattern limits to the member name and algorithm.
+		fd.Evidence = finding.Redact(strings.Trim(line[loc[0]:loc[1]], "\"'"))
+	}
 	switch {
 	case m[3] != "":
 		fd.Algorithm, fd.Curve = "EdDSA", "Ed25519"
@@ -227,6 +263,8 @@ func addedAlgorithms(list string) (string, bool) {
 	return strings.TrimLeft(list, "+^"), true
 }
 
+var algNameRe = regexp.MustCompile(`^[A-Za-z0-9@._+-]{1,80}$`)
+
 func kexFindings(mk mkFunc, detector, list string) []finding.Finding {
 	list, ok := addedAlgorithms(list)
 	if !ok {
@@ -235,8 +273,8 @@ func kexFindings(mk mkFunc, detector, list string) []finding.Finding {
 	var out []finding.Finding
 	for _, e := range strings.Split(list, ",") {
 		e = strings.TrimSpace(e)
-		if e == "" {
-			continue
+		if !algNameRe.MatchString(e) {
+			continue // not an algorithm name: nothing from it is stored
 		}
 		alg, curve, size, ok := SSHKex(e)
 		if !ok {
@@ -259,8 +297,8 @@ func hostAlgFindings(mk mkFunc, detector, list string) []finding.Finding {
 	var out []finding.Finding
 	for _, e := range strings.Split(list, ",") {
 		e = strings.TrimSpace(e)
-		if e == "" {
-			continue
+		if !algNameRe.MatchString(e) {
+			continue // not an algorithm name: nothing from it is stored
 		}
 		name := strings.TrimSuffix(strings.TrimPrefix(e, "sk-"), "-cert-v01@openssh.com")
 		var fd finding.Finding
@@ -305,7 +343,9 @@ func hostKeyFinding(mk mkFunc, detector, path string) []finding.Finding {
 		return nil
 	}
 	fd.Use = "signature"
-	fd.Attrs = map[string]string{"hostKey": path}
+	// The value is scanned text, and a config can hold a key inline where a
+	// path belongs: it gets the redaction and cap that evidence gets.
+	fd.Attrs = map[string]string{"hostKey": finding.Redact(path)}
 	return []finding.Finding{fd}
 }
 

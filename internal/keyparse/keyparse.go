@@ -15,14 +15,18 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	encasn1 "encoding/asn1"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"strconv"
 	"strings"
 	"time"
 
+	"golang.org/x/crypto/cryptobyte"
+	casn1 "golang.org/x/crypto/cryptobyte/asn1"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -100,6 +104,8 @@ func publicOf(priv any) any {
 	switch k := priv.(type) {
 	case *rsa.PrivateKey:
 		return &k.PublicKey
+	case *rsa.PublicKey: // from rsaPublicFromPKCS1
+		return k
 	case *ecdsa.PrivateKey:
 		return &k.PublicKey
 	case ed25519.PrivateKey:
@@ -266,7 +272,7 @@ func parseBlock(b *pem.Block) (ki KeyInfo, ok bool, err error) {
 func parsePrivateDER(b *pem.Block) any {
 	switch b.Type {
 	case "RSA PRIVATE KEY":
-		if k, err := x509.ParsePKCS1PrivateKey(b.Bytes); err == nil {
+		if k := rsaPublicFromPKCS1(b.Bytes); k != nil {
 			return k
 		}
 	case "EC PRIVATE KEY":
@@ -278,6 +284,12 @@ func parsePrivateDER(b *pem.Block) any {
 			return k
 		}
 	case "PRIVATE KEY":
+		if inner, isRSA := pkcs8RSA(b.Bytes); isRSA {
+			if k := rsaPublicFromPKCS1(inner); k != nil {
+				return k
+			}
+			return nil
+		}
 		if k, err := x509.ParsePKCS8PrivateKey(b.Bytes); err == nil {
 			return k
 		}
@@ -285,31 +297,63 @@ func parsePrivateDER(b *pem.Block) any {
 	return nil
 }
 
+var oidRSA = encasn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 1}
+
+// rsaPublicFromPKCS1 reads only the modulus and public exponent of a PKCS#1
+// RSA private key. The standard parsers validate and precompute the private
+// key, which costs time cubic in the size of primes a crafted file chooses;
+// the inventory needs the public half alone, and reading it is linear.
+func rsaPublicFromPKCS1(der []byte) *rsa.PublicKey {
+	in := cryptobyte.String(der)
+	var seq cryptobyte.String
+	var version, e int
+	n := new(big.Int)
+	if !in.ReadASN1(&seq, casn1.SEQUENCE) || !seq.ReadASN1Integer(&version) || !seq.ReadASN1Integer(n) || !seq.ReadASN1Integer(&e) {
+		return nil
+	}
+	if n.Sign() <= 0 || e < 3 {
+		return nil
+	}
+	return &rsa.PublicKey{N: n, E: e}
+}
+
+// pkcs8RSA reports whether der is a PKCS#8 RSA private key, and returns the
+// PKCS#1 key inside it.
+func pkcs8RSA(der []byte) ([]byte, bool) {
+	in := cryptobyte.String(der)
+	var seq, alg, key cryptobyte.String
+	var version int
+	var oid encasn1.ObjectIdentifier
+	if !in.ReadASN1(&seq, casn1.SEQUENCE) || !seq.ReadASN1Integer(&version) || !seq.ReadASN1(&alg, casn1.SEQUENCE) ||
+		!alg.ReadASN1ObjectIdentifier(&oid) || !oid.Equal(oidRSA) || !seq.ReadASN1(&key, casn1.OCTET_STRING) {
+		return nil, false
+	}
+	return key, true
+}
+
+// parseOpenSSH describes an OpenSSH private key from the public key stored
+// unencrypted in its header. The private part is never parsed: validating it
+// costs time a crafted file chooses.
 func parseOpenSSH(b *pem.Block) KeyInfo {
-	raw, err := ssh.ParseRawPrivateKey(pem.EncodeToMemory(b))
-	var pme *ssh.PassphraseMissingError
-	if errors.As(err, &pme) {
-		ki := KeyInfo{Kind: KindPrivateKey, Encrypted: true}
-		if pme.PublicKey != nil {
-			if cp, ok := pme.PublicKey.(ssh.CryptoPublicKey); ok {
-				d := describePub(cp.CryptoPublicKey())
-				ki.Algorithm, ki.KeySize, ki.Curve = d.alg, d.size, d.curve
-			}
-			ki.Fingerprint = ssh.FingerprintSHA256(pme.PublicKey)
-		}
+	ki := KeyInfo{Kind: KindPrivateKey}
+	cipher, blob := openSSHHeader(b.Bytes)
+	ki.Encrypted = cipher != "" && cipher != "none"
+	if k, ok := dssPublicKey(blob); ok {
+		enc := ki.Encrypted
+		ki = fromPub(KindPrivateKey, k)
+		ki.Encrypted = enc
 		return ki
 	}
+	pub, err := ssh.ParsePublicKey(blob)
 	if err != nil {
-		if k, ok := dssPublicKey(openSSHPublicBlob(b.Bytes)); ok {
-			return fromPub(KindPrivateKey, k)
-		}
-		return KeyInfo{Kind: KindPrivateKey}
+		return ki
 	}
-	pub := publicOf(raw)
-	if pub == nil {
-		return KeyInfo{Kind: KindPrivateKey}
+	if cp, ok := pub.(ssh.CryptoPublicKey); ok {
+		d := describePub(cp.CryptoPublicKey())
+		ki.Algorithm, ki.KeySize, ki.Curve = d.alg, d.size, d.curve
 	}
-	return fromPub(KindPrivateKey, pub)
+	ki.Fingerprint = ssh.FingerprintSHA256(pub)
+	return ki
 }
 
 // ParseAuthorizedKeys parses authorized_keys, known_hosts and *.pub lines.

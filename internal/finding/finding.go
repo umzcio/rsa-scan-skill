@@ -66,7 +66,7 @@ var validSkipReasons = map[SkipReason]bool{
 	"needs-elevation": true, "encrypted": true, "too-large": true,
 	"binary": true, "symlink": true, "malformed": true, "unreachable": true,
 	"refused": true, "timeout": true, "not-detectable-v1": true,
-	"not-testable-this-build": true,
+	"not-testable-this-build": true, "match-limit": true,
 }
 
 // ValidSkipReason reports whether r is in the closed set of skip reasons.

@@ -93,26 +93,28 @@ func dssLine(line []byte) (KeyInfo, bool) {
 	return KeyInfo{}, false
 }
 
-// openSSHPublicBlob returns the first public key of an "openssh-key-v1"
-// private key file, which is stored unencrypted ahead of the private part.
-func openSSHPublicBlob(der []byte) []byte {
+// openSSHHeader returns the cipher name and the first public key of an
+// "openssh-key-v1" private key file. Both are stored unencrypted ahead of
+// the private part.
+func openSSHHeader(der []byte) (cipher string, pub []byte) {
 	rest, ok := bytes.CutPrefix(der, []byte("openssh-key-v1\x00"))
 	if !ok {
-		return nil
+		return "", nil
 	}
-	for range 3 { // cipher name, KDF name, KDF options
+	var c []byte
+	if c, rest, ok = sshString(rest); !ok {
+		return "", nil
+	}
+	for range 2 { // KDF name, KDF options
 		if _, rest, ok = sshString(rest); !ok {
-			return nil
+			return string(c), nil
 		}
 	}
 	if len(rest) < 4 || binary.BigEndian.Uint32(rest) == 0 {
-		return nil
+		return string(c), nil
 	}
-	pub, _, ok := sshString(rest[4:])
-	if !ok {
-		return nil
-	}
-	return pub
+	pub, _, _ = sshString(rest[4:])
+	return string(c), pub
 }
 
 // parseDSAPrivateDER reads an OpenSSL "DSA PRIVATE KEY": a sequence of

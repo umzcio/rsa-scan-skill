@@ -18,10 +18,12 @@ profile at any time.
 The report embeds its full data model (findings already classified and sorted
 critical-first, plus coverage) in `<script id="data" type="application/json">`.
 Read it with this, rather than the HTML or the CBOM by hand (the second
-argument is how many findings to list, or `all`):
+argument is how many findings to list, or `all`). Keep the `-I`: without it
+Python imports modules from the working directory first, which is usually
+the repository being scanned, so a file there named `json.py` would run:
 
 ```sh
-python3 - <report.html> 5 <<'PY'
+python3 -I - <report.html> 5 <<'PY'
 import json, re, sys, collections
 html = open(sys.argv[1], encoding="utf-8").read()
 m = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.S).group(1))
@@ -57,7 +59,7 @@ and `$m.scan.coverage.skipped | Group-Object reason`.
 For a large inventory, list `all` into a file in the output folder, with
 `set -C; umask 077` in the same command so the file is owner-only from the
 start and the redirect creates the file rather than following a symlink or
-truncating anything already at the name (`set -C; umask 077; python3 -
+truncating anything already at the name (`set -C; umask 077; python3 -I -
 <report.html> all > <output dir>/findings.txt <<'PY'` … `PY`), and read it
 in parts rather than pasting hundreds of rows into chat.
 
@@ -104,7 +106,8 @@ was skipped. Reasons are a closed set:
 | `excluded-dir` | `node_modules`, `vendor`, build output… skipped by default; local directories below the depth limit (detail "depth limit") | Offer `--include-vendored` if dependencies' own crypto matters; for depth-limited local directories, offer `--local-path <dir>`. |
 | `type-not-claimed`, `binary`, `too-large`, `symlink` | Not a file type the scanner reads | Usually fine; mention counts only. |
 | `malformed` | Looked like key/cert material but didn't parse | Name the paths. |
-| `unreachable`, `refused`, `timeout` | Live target not scanned; at `tool:<path>`, a system tool that did not answer within 10 seconds | Check the host name/port, or that it's up. |
+| `match-limit` | One file repeated the same kind of finding more than 100 times, or a scan passed 200,000 findings; the rest are not listed | Name the files: they hold more of the same than the report shows. |
+| `unreachable`, `refused`, `timeout` | Live target not scanned; at `tool:<path>`, a system tool that did not answer within 10 seconds; at a file path, a file the detectors could not finish in 30 seconds | Check the host name/port, or that it's up. |
 | `not-detectable-v1` | Something Go's TLS client can't test (e.g. finite-field DHE suites, SSLv3) | A known blind spot; another tool is needed if it matters. |
 | `not-testable-this-build` | A probe this build can't run | Rebuild with a newer Go. |
 

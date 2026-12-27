@@ -114,9 +114,9 @@ func TestRedactSecretForms(t *testing.T) {
 func TestValidSkipReason(t *testing.T) {
 	all := []SkipReason{"excluded-dir", "type-not-claimed", "unreadable", "needs-elevation", "encrypted",
 		"too-large", "binary", "symlink", "malformed", "unreachable", "refused", "timeout",
-		"not-detectable-v1", "not-testable-this-build"}
-	if len(all) != 14 {
-		t.Fatal("expected 14")
+		"not-detectable-v1", "not-testable-this-build", "match-limit"}
+	if len(all) != 15 {
+		t.Fatal("expected 15")
 	}
 	for _, r := range all {
 		if !ValidSkipReason(r) {

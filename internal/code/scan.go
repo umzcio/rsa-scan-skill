@@ -2,6 +2,8 @@ package code
 
 import (
 	"fmt"
+	"slices"
+	"time"
 
 	"rsascan/internal/finding"
 )
@@ -19,6 +21,11 @@ func Scan(root string, opt Options) ([]finding.Finding, finding.Coverage) {
 	var extra []finding.Skip
 	cov := Walk(root, opt, func(f File) {
 		fds, skips := detectFile(f)
+		if room := maxScanFindings - len(out); len(fds) > room {
+			extra = append(extra, finding.Skip{Path: finding.Sanitize(f.Rel), Reason: "match-limit",
+				Detail: fmt.Sprintf("%d findings left out: this scan reached its limit of %d", len(fds)-room, maxScanFindings)})
+			fds = fds[:room]
+		}
 		out = append(out, fds...)
 		extra = append(extra, skips...)
 	})
@@ -27,19 +34,77 @@ func Scan(root string, opt Options) ([]finding.Finding, finding.Coverage) {
 	return out, cov
 }
 
-// detectFile runs every code detector over one file. A panic anywhere in the
-// detectors becomes a single "unreadable" skip for the file, so one crafted
-// file cannot abort the whole scan.
+// Limits that keep one hostile or generated file from exhausting memory or
+// stalling the scan. Real code is nowhere near them; reaching one is recorded
+// in coverage.
+const (
+	maxKindFindings = 100     // per detector, algorithm, curve and key size in one file
+	maxScanFindings = 200_000 // per scanned root
+)
+
+// fileTimeout bounds the detectors' time on one file. Tests shorten it.
+var fileTimeout = 30 * time.Second
+
+// detectAll runs every code detector over one file. Tests replace it.
+var detectAll = func(f File) ([]finding.Finding, []finding.Skip) {
+	var fds []finding.Finding
+	fds = append(fds, DetectSource(f)...)
+	fds = append(fds, DetectConfig(f)...)
+	fds = append(fds, DetectDeps(f)...)
+	keys, ks := DetectKeys(f)
+	fds = append(fds, keys...)
+	return fds, ks
+}
+
+// detectFile runs the detectors over one file within fileTimeout. A panic
+// becomes an "unreadable" skip and a file that takes too long a "timeout"
+// skip, so one crafted file cannot abort or stall the whole scan; repeats of
+// one kind of finding beyond maxKindFindings become a "match-limit" skip.
 func detectFile(f File) ([]finding.Finding, []finding.Skip) {
-	return containPanics(f, func() ([]finding.Finding, []finding.Skip) {
-		var fds []finding.Finding
-		fds = append(fds, DetectSource(f)...)
-		fds = append(fds, DetectConfig(f)...)
-		fds = append(fds, DetectDeps(f)...)
-		keys, ks := DetectKeys(f)
-		fds = append(fds, keys...)
-		return fds, ks
-	})
+	type result struct {
+		fds   []finding.Finding
+		skips []finding.Skip
+	}
+	done := make(chan result, 1)
+	go func() {
+		fds, skips := containPanics(f, func() ([]finding.Finding, []finding.Skip) { return detectAll(f) })
+		done <- result{fds, skips}
+	}()
+	timer := time.NewTimer(fileTimeout)
+	defer timer.Stop()
+	select {
+	case r := <-done:
+		return limitKinds(f, r.fds, r.skips)
+	case <-timer.C:
+		// The detector goroutine is abandoned; it only reads f.
+		return nil, []finding.Skip{{Path: finding.Sanitize(f.Rel), Reason: "timeout",
+			Detail: "detectors did not finish within " + fileTimeout.String()}}
+	}
+}
+
+// limitKinds keeps the first maxKindFindings findings of each kind in a file
+// and records how many it left out.
+func limitKinds(f File, fds []finding.Finding, skips []finding.Skip) ([]finding.Finding, []finding.Skip) {
+	type kind struct {
+		detector, alg, curve string
+		size                 int
+		use                  finding.Use
+	}
+	seen := map[kind]int{}
+	kept, dropped := fds[:0], 0
+	for _, fd := range fds {
+		k := kind{fd.Detector, fd.Algorithm, fd.Curve, fd.KeySize, fd.Use}
+		if seen[k]++; seen[k] > maxKindFindings {
+			dropped++
+			continue
+		}
+		kept = append(kept, fd)
+	}
+	if dropped > 0 {
+		skips = append(skips, finding.Skip{Path: finding.Sanitize(f.Rel), Reason: "match-limit",
+			Detail: fmt.Sprintf("%d repeated matches left out: at most %d of one kind are listed per file", dropped, maxKindFindings)})
+	}
+	return slices.Clip(kept), skips
 }
 
 // containPanics runs run, turning a panic in it into one "unreadable" skip

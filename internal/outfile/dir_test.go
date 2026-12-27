@@ -28,3 +28,37 @@ func TestDirReportsExistingFolder(t *testing.T) {
 		t.Fatalf("existing folder: existed=%v err=%v", existed, err)
 	}
 }
+
+// Every missing parent Dir creates is private, not only the last one.
+func TestDirCreatesPrivateParents(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "a", "b", "c")
+	if existed, err := Dir(dir); err != nil || existed {
+		t.Fatalf("Dir: existed %v, err %v", existed, err)
+	}
+	for _, p := range []string{filepath.Join(base, "a"), filepath.Join(base, "a", "b"), dir} {
+		if ok, err := Private(p); err != nil || !ok {
+			t.Errorf("%s private=%v err=%v (%s)", p, ok, err, Describe(p))
+		}
+	}
+	if err := Write(filepath.Join(dir, "x.json"), []byte("{}"), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(filepath.Join(dir, "x.json"), []byte("{ }"), true); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := Private(filepath.Join(dir, "x.json")); err != nil || !ok {
+		t.Errorf("file private=%v err=%v", ok, err)
+	}
+}
+
+// A file where the output folder should be is refused.
+func TestDirRefusesFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "out")
+	if err := os.WriteFile(p, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Dir(p); err == nil {
+		t.Error("a regular file was accepted as the output folder")
+	}
+}

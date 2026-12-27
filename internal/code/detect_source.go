@@ -79,13 +79,13 @@ func DetectSource(f File) []finding.Finding {
 				end = len(data)
 			}
 		}
-		out = append(out, detectLine(f, line, data[:end], lineNo, pats)...)
+		out = append(out, detectLine(f, line, data[:end], lineNo, pats, lang)...)
 		data = data[next:]
 	}
 	return out
 }
 
-func detectLine(f File, line, chunk []byte, lineNo int, pats []int) []finding.Finding {
+func detectLine(f File, line, chunk []byte, lineNo int, pats []int, lang string) []finding.Finding {
 	var hits []hit
 	for _, pi := range pats {
 		if loc := SourcePatterns[pi].Re.FindIndex(chunk); loc != nil && loc[0] < len(line) {
@@ -104,7 +104,7 @@ func detectLine(f File, line, chunk []byte, lineNo int, pats []int) []finding.Fi
 		if superseded(hits, i) {
 			continue
 		}
-		out = append(out, build(f, line, chunk, lineNo, h, pats))
+		out = append(out, build(f, line, chunk, lineNo, h, pats, lang))
 	}
 	return out
 }
@@ -132,7 +132,7 @@ func superseded(hits []hit, i int) bool {
 	return false
 }
 
-func build(f File, line, chunk []byte, lineNo int, h hit, pats []int) finding.Finding {
+func build(f File, line, chunk []byte, lineNo int, h hit, pats []int, lang string) finding.Finding {
 	p := SourcePatterns[h.pat]
 	fd := finding.Finding{
 		Surface:   finding.Surface("code"),
@@ -143,7 +143,7 @@ func build(f File, line, chunk []byte, lineNo int, h hit, pats []int) finding.Fi
 		Use:       p.Use,
 		Control:   finding.Control("you"),
 		Detector:  p.ID,
-		Evidence:  evidence(line, h),
+		Evidence:  evidence(line, h, lang),
 	}
 	if p.Attrs != nil {
 		fd.Attrs = make(map[string]string, len(p.Attrs))
@@ -244,41 +244,54 @@ func callContext(chunk []byte, start int, stopAtSemi bool) []byte {
 }
 
 // evidence returns the redacted, trimmed line, or a bounded window around the
-// match when the line is long. String literals outside the match are masked
-// first (see maskLiterals). The whole line is redacted before the window
-// is cut, so the window cannot start inside a key block whose armor (and so
-// whose redaction) would fall outside it.
-func evidence(line []byte, h hit) string {
-	// h describes a match on line; a pattern may have matched into the
-	// look-ahead chunk past the line, so clamp before indexing.
-	h.end = min(h.end, len(line))
-	masked, start, end := maskLiterals(string(line), h.start, h.end)
-	h.start, h.end = start, end
+// match when the line is long. String literals other than the algorithm name
+// the detector matched are masked first (see maskLiterals); a line whose
+// string boundaries cannot be trusted, or a detector for a key type that is
+// also loaded from existing bytes, gives only the matched call and token.
+// The whole line is redacted before the window is cut, so the window cannot
+// start inside a key block whose armor (and so whose redaction) would fall
+// outside it.
+func evidence(line []byte, h hit, lang string) string {
+	p := SourcePatterns[h.pat]
+	l := string(line)
+	// h holds chunk offsets: a match may run into the look-ahead lines.
+	endsOnLine := h.end <= len(l)
+	start, end := min(h.start, len(l)), min(h.end, len(l))
+	short := func() string {
+		s := terse(l[start:end], endsOnLine)
+		if s == "" {
+			s = p.Algorithm
+		}
+		return finding.Redact(s)
+	}
+	if p.TokenOnly {
+		return short()
+	}
+	keepFrom, keepAt, keep := start, -1, (*regexp.Regexp)(nil)
+	if endsOnLine {
+		keepAt = end - 1
+	}
+	if p.Wide {
+		keep = wideLiteralRe
+	}
+	masked, at, ok := maskLiterals(l, lang, keepFrom, keepAt, keep, start)
+	if !ok {
+		return short()
+	}
 	s := finding.RedactUncapped(masked)
 	if len(s) > 2*maxEvidenceBytes {
-		at := matchOffset(s, masked, h)
+		// The match start, moved by what redaction changed before it.
+		at = len(finding.RedactUncapped(masked[:min(at, len(masked))]))
+		at = min(at, len(s))
 		s = s[max(0, at-evidenceBefore):min(len(s), at+evidenceAfter)]
+		s = strings.ToValidUTF8(s, "")
+	}
+	// Masking can remove the punctuation name-based redaction relies on, so
+	// what redaction alone would have removed from the line is removed too.
+	for _, v := range finding.SecretValues(l) {
+		s = strings.ReplaceAll(s, v, "[REDACTED]")
 	}
 	return finding.Redact(strings.TrimSpace(s))
-}
-
-// matchOffset finds the match of h, taken from the original line, in its
-// redacted form: the same occurrence when it survived redaction, otherwise
-// the same relative position.
-func matchOffset(redacted, line string, h hit) int {
-	m := line[h.start:h.end]
-	n := strings.Count(line[:h.start], m)
-	at := 0
-	for k := 0; ; k++ {
-		i := strings.Index(redacted[at:], m)
-		if i < 0 {
-			return h.start * len(redacted) / len(line)
-		}
-		if k == n {
-			return at + i
-		}
-		at += i + len(m)
-	}
 }
 
 const maxEvidenceBytes = 200

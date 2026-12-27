@@ -4,9 +4,14 @@ package outfile
 
 import "os"
 
-// protect is a no-op off Windows: files and folders are created with Mode and
-// DirMode, which the operating system enforces.
-func protect(string, bool) error { return nil }
+// mkdirPrivate creates one folder with DirMode, which the operating system
+// enforces from creation.
+func mkdirPrivate(path string) error { return os.Mkdir(path, DirMode) }
+
+// createPrivate creates a new file with Mode. O_EXCL never follows a symlink.
+func createPrivate(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, Mode)
+}
 
 // Describe returns path's mode, for test failure messages.
 func Describe(path string) string {

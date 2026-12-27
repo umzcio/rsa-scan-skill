@@ -9,6 +9,10 @@ import (
 
 const maxEvidenceRunes = 200
 
+// byteElem is one numeric byte value with an optional cast, wrapper call,
+// sign and type suffix.
+const byteElem = `(?:\(\s*[A-Za-z_][\w.]*\s*\)\s*|\b[A-Za-z_]\w*\(\s*)?-?\b(?:0[xX][0-9a-fA-F]{1,2}|0[bB][01]{1,8}|0[oO][0-7]{1,3}|[0-9]{1,3})(?:_?[uUiI]8|[uUlL]{1,2})?\b\s*\)?`
+
 var (
 	pemRe = regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)`)
 	// pemTailRe catches the end of a key whose BEGIN armor is on an earlier
@@ -25,6 +29,13 @@ var (
 	// jwkRe matches the private members of a JSON Web Key (RFC 7518 §6.2.2,
 	// §6.3.2, §6.4.1), quoted or as bare JavaScript object keys.
 	jwkRe = regexp.MustCompile(`(["']?\b(?:d|p|q|dp|dq|qi|k)["']?\s*:\s*)("[^"\n]*"?|'[^'\n]*'?)`)
+	// byteRunRe matches eight or more numeric byte values in a row: a raw key
+	// written as an array ([0x1f, 0x8b, …], {31, 139, …}, (byte)0x1f, 12u8,
+	// UInt8(12)) in decimal, hex, octal or binary. A key size such as 2048
+	// is not a byte value and stays.
+	byteRunRe = regexp.MustCompile(`(?:` + byteElem + `(?:\s*[,;:]\s*|\s+)){7,}` + byteElem)
+	// hexPairsRe matches sixteen or more bare hex byte pairs (de ad be ef).
+	hexPairsRe = regexp.MustCompile(`\b(?:[0-9a-fA-F]{2}[ :,-]){15,}[0-9a-fA-F]{2}\b`)
 	// b64Re covers standard and URL-safe base64 (JWK members use the latter).
 	b64Re = regexp.MustCompile(`[A-Za-z0-9+/_-]{40,}={0,2}`)
 )
@@ -85,7 +96,26 @@ func RedactUncapped(s string) string {
 		return sm[1] + redactValue(sm[2])
 	})
 	s = b64Re.ReplaceAllString(s, "[REDACTED]")
+	s = byteRunRe.ReplaceAllString(s, "[REDACTED]")
+	s = hexPairsRe.ReplaceAllString(s, "[REDACTED]")
 	return EscapeControls(s)
+}
+
+// SecretValues returns the values that name-based redaction removes from s
+// (the "x" of password = "x"), without their quotes. Values under four bytes
+// are left out: replacing them elsewhere in a line would shred it.
+func SecretValues(s string) []string {
+	var out []string
+	for _, m := range secretRe.FindAllStringSubmatch(s, -1) {
+		v := m[4]
+		if i := strings.IndexAny(v, "\"'`"); i >= 0 && i <= 2 {
+			v = strings.TrimRight(v[i+1:], "\"'`")
+		}
+		if len(v) >= 4 {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // EscapeControls makes s one line of visible text: a tab becomes a space, a

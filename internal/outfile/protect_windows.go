@@ -3,39 +3,82 @@
 package outfile
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-// protect gives path an explicit, protected access list that grants the
-// current user full control and nobody else anything: Windows ignores POSIX
-// mode bits, and a new file would otherwise inherit its folder's entries. A
+// ownerOnly returns security attributes for a new file or folder: an
+// explicit access list, protected from inheritance, that grants the current
+// user full control and nobody else anything. Windows ignores POSIX mode
+// bits, and an object created without this would carry its folder's entries
+// until they were replaced, long enough for another account to open it. A
 // folder's entry is inherited by what is created inside it.
-func protect(path string, dir bool) error {
+func ownerOnly(dir bool) (*windows.SecurityAttributes, error) {
 	u, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	inherit := uint32(windows.NO_INHERITANCE)
+	inherit := ""
 	if dir {
-		inherit = windows.SUB_CONTAINERS_AND_OBJECTS_INHERIT
+		inherit = "OICI"
 	}
-	acl, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
-		AccessPermissions: windows.GENERIC_ALL,
-		AccessMode:        windows.SET_ACCESS,
-		Inheritance:       inherit,
-		Trustee: windows.TRUSTEE{
-			TrusteeForm:  windows.TRUSTEE_IS_SID,
-			TrusteeType:  windows.TRUSTEE_IS_USER,
-			TrusteeValue: windows.TrusteeValueFromSID(u.User.Sid),
-		},
-	}}, nil)
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;" + inherit + ";FA;;;" + u.User.Sid.String() + ")")
+	if err != nil {
+		return nil, err
+	}
+	sa := &windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(*sa))
+	return sa, nil
+}
+
+// winPath is path as the Windows API takes it, with the long-path prefix
+// where the name would pass MAX_PATH.
+func winPath(path string) (*uint16, error) {
+	if abs, err := filepath.Abs(path); err == nil && len(abs) >= 240 && !strings.HasPrefix(abs, `\\`) {
+		path = `\\?\` + abs
+	}
+	return windows.UTF16PtrFromString(path)
+}
+
+// mkdirPrivate creates one folder with the owner-only access list in force
+// from the instant it exists.
+func mkdirPrivate(path string) error {
+	sa, err := ownerOnly(true)
 	if err != nil {
 		return err
 	}
-	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
+	p, err := winPath(path)
+	if err != nil {
+		return err
+	}
+	if err := windows.CreateDirectory(p, sa); err != nil {
+		return &os.PathError{Op: "mkdir", Path: path, Err: err}
+	}
+	return nil
+}
+
+// createPrivate creates a new file with the owner-only access list in force
+// from the instant it exists. CREATE_NEW fails on anything already at the
+// name, a link included, and nothing else can open the file until it is
+// closed.
+func createPrivate(path string) (*os.File, error) {
+	sa, err := ownerOnly(false)
+	if err != nil {
+		return nil, err
+	}
+	p, err := winPath(path)
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.CreateFile(p, windows.GENERIC_WRITE, 0, sa, windows.CREATE_NEW, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+	}
+	return os.NewFile(uintptr(h), path), nil
 }
 
 // Describe returns path's access list in SDDL, for test failure messages.

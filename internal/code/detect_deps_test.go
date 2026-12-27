@@ -93,3 +93,45 @@ func TestDetectDepsVersionNotInEvidence(t *testing.T) {
 		t.Errorf("version bump changed the ID: %s -> %s", old[0].ID, cur[0].ID)
 	}
 }
+
+// No part of a URL's credentials, query or fragment reaches the version,
+// however they are written; values that do not parse are replaced whole.
+func TestCleanVersionURLs(t *testing.T) {
+	for in, want := range map[string]string{
+		"^9.0.0":                                  "^9.0.0",
+		"^3.0 || ^2.0":                            "^3.0 || ^2.0",
+		"workspace:*":                             "workspace:*",
+		"git+https://host/o/r.git":                "git+https://host/o/r.git",
+		"git+https://user:MARK@ER@host/o/r.git":   "git+https://[REDACTED]@host/o/r.git",
+		"https://user:MARK/ER@host/x.tgz":         "https://[REDACTED]@host/x.tgz",
+		"https://user:MA:RK#ER@host/x.tgz#MARKER": "https://[REDACTED]@host/x.tgz",
+		"https://host/x.tgz?anything=MARKER&x=1":  "https://host/x.tgz",
+		"https://host/x.tgz#MARKER":               "https://host/x.tgz",
+		"https://host/pa th/MARKER":               "[REDACTED]",
+		"git@host:org/MARKER.git":                 "[REDACTED]",
+		"github:org/repo#MARKER":                  "[REDACTED]",
+	} {
+		if got := cleanVersion(in); got != want || strings.Contains(got, "MARK") || strings.Contains(got, "ER@") {
+			t.Errorf("cleanVersion(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestDetectDepsURLCredentialsPerEcosystem(t *testing.T) {
+	const url = "https://user:MARK@ER/x@host/pkg.tgz?key=MARKER#MARKER"
+	for _, tc := range []struct{ rel, kind, data string }{
+		{"package.json", "manifest:npm", "{\n \"jose\": \"" + url + "\"\n}\n"},
+		{"composer.json", "manifest:composer", "{\n \"phpseclib/phpseclib\": \"" + url + "\"\n}\n"},
+		{"Cargo.toml", "manifest:cargo", "[dependencies]\nring = \"" + url + "\"\nrsa = { version = \"" + url + "\" }\n"},
+	} {
+		got := DetectDeps(File{Rel: tc.rel, Kind: FileKind(tc.kind), Data: []byte(tc.data)})
+		if len(got) == 0 {
+			t.Errorf("%s: no findings", tc.rel)
+		}
+		for _, g := range got {
+			if v := g.Attrs["version"]; v != "https://[REDACTED]@host/pkg.tgz" || strings.Contains(g.Evidence, "MARK") {
+				t.Errorf("%s: version %q evidence %q", tc.rel, v, g.Evidence)
+			}
+		}
+	}
+}

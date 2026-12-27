@@ -439,3 +439,54 @@ func TestDSAInSSHFormats(t *testing.T) {
 		}
 	}
 }
+
+// A private key whose primes are huge must not cost more than reading it:
+// only the modulus and public exponent are looked at, in every container.
+func TestOversizedRSAPrivateKeyIsCheap(t *testing.T) {
+	huge := new(big.Int).Lsh(big.NewInt(1), 200_000) // a 200,000-bit "prime"
+	huge.Add(huge, big.NewInt(1))
+	n := new(big.Int).Mul(huge, huge)
+	pkcs1, err := asn1.Marshal(struct {
+		Version int
+		N       *big.Int
+		E       int
+		D, P, Q *big.Int
+	}{0, n, 65537, huge, huge, huge}) // no CRT values: the parser would derive them
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkcs8, err := asn1.Marshal(struct {
+		Version int
+		Alg     pkix.AlgorithmIdentifier
+		Key     []byte
+	}{0, pkix.AlgorithmIdentifier{Algorithm: oidRSA, Parameters: asn1.NullRawValue}, pkcs1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, block := range map[string][]byte{"PKCS#1": pemOf("RSA PRIVATE KEY", pkcs1), "PKCS#8": pemOf("PRIVATE KEY", pkcs8)} {
+		start := time.Now()
+		ki := one(t, block)
+		if d := time.Since(start); d > 2*time.Second {
+			t.Errorf("%s: took %v", name, d)
+		}
+		if ki.Kind != KindPrivateKey || ki.Algorithm != "RSA" || ki.KeySize != n.BitLen() {
+			t.Errorf("%s: %+v", name, ki)
+		}
+	}
+}
+
+// Ordinary RSA keys keep their size and fingerprint in both containers.
+func TestRSAPrivateKeyContainersAgree(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, _ := ssh.NewPublicKey(&key.PublicKey)
+	want := ssh.FingerprintSHA256(sp)
+	p8, _ := x509.MarshalPKCS8PrivateKey(key)
+	for name, block := range map[string][]byte{"PKCS#1": pemOf("RSA PRIVATE KEY", x509.MarshalPKCS1PrivateKey(key)), "PKCS#8": pemOf("PRIVATE KEY", p8)} {
+		if ki := one(t, block); ki.Algorithm != "RSA" || ki.KeySize != 2048 || ki.Fingerprint != want {
+			t.Errorf("%s: %+v", name, ki)
+		}
+	}
+}

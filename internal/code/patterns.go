@@ -2,6 +2,7 @@ package code
 
 import (
 	"regexp"
+	"strings"
 
 	"rsascan/internal/finding"
 )
@@ -18,6 +19,25 @@ type Pattern struct {
 	Curve     string
 	Use       finding.Use
 	Attrs     map[string]string // copied onto each finding
+
+	// Wide marks a detector whose match can span unrelated code between a
+	// call's name and its algorithm: only a literal that is exactly an
+	// algorithm name, at the match's end, stays readable in evidence.
+	Wide bool
+	// TokenOnly marks a detector for a key type that code also loads
+	// existing keys into: evidence is the matched token alone, never the
+	// call's arguments.
+	TokenOnly bool
+}
+
+// wideLiteralRe is what a Wide detector's closing literal may be.
+var wideLiteralRe = regexp.MustCompile(`^(?:RSA-OAEP|RSA-PSS|RSASSA-PKCS1-v1_5|ECDSA|ECDH)$`)
+
+var tokenOnlyIDs = map[string]bool{
+	"code.python.x25519": true, "code.python.ed25519": true,
+	"code.rust.x25519-dalek": true, "code.rust.ed25519-dalek": true,
+	"code.c.evp-pkey-x25519": true, "code.c.evp-pkey-ed25519": true,
+	"code.swift.ed25519": true, "code.swift.x25519": true,
 }
 
 // SourcePatterns is the full table of source-language detectors.
@@ -45,6 +65,7 @@ func addAttrs(id string, langs []string, re, alg, curve string, use finding.Use,
 func add(id string, langs []string, re, alg, curve string, use finding.Use) {
 	SourcePatterns = append(SourcePatterns, Pattern{
 		ID: id, Langs: langs, Re: regexp.MustCompile(re), Algorithm: alg, Curve: curve, Use: use,
+		Wide: strings.Contains(re, "{0,300}"), TokenOnly: tokenOnlyIDs[id],
 	})
 }
 

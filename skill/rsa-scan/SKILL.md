@@ -127,7 +127,7 @@ whole picture (one machine per report):
   one, so they prove nothing.
 - Companion files must never overwrite or follow anything already at their
   path. On macOS/Linux write the findings listing with `set -C; umask 077;
-  python3 - <report.html> all > <output dir>/findings.txt <<'PY'` — `set -C`
+  python3 -I - <report.html> all > <output dir>/findings.txt <<'PY'` — `set -C`
   (noclobber) makes the redirect fail instead of following a symlink or
   truncating an existing file. The same guard applies to every file you
   write there; on Windows create new files rather than redirecting into

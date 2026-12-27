@@ -121,7 +121,11 @@ func runScan(args []string, stderr io.Writer) int {
 				return 1
 			}
 		}
-		fmt.Fprintf(stderr, "rsa-scan scan: note: output folder %s already exists; it was not created by this run\n", dir)
+		open := ""
+		if private, err := outfile.Private(dir); err == nil && !private {
+			open = ", and other accounts can list it (the files written are still owner-only)"
+		}
+		fmt.Fprintf(stderr, "rsa-scan scan: note: output folder %s already exists; it was not created by this run%s\n", dir, open)
 	}
 	host, _ := os.Hostname()
 	scan := finding.Scan{
@@ -149,6 +153,19 @@ func runScan(args []string, stderr io.Writer) int {
 				}
 				fds[i].Attrs["root"] = abs
 			}
+		}
+		// A limit that cut the code surface short is said out loud, with the
+		// file responsible; coverage in the CBOM and report carries the rest.
+		n, first := 0, ""
+		for _, sk := range cov.Skipped {
+			if sk.Reason == "match-limit" || sk.Reason == "timeout" {
+				if n++; first == "" {
+					first = sk.Path + " (" + sk.Detail + ")"
+				}
+			}
+		}
+		if n > 0 {
+			fmt.Fprintf(stderr, "rsa-scan scan: warning: the inventory of %s is incomplete: %d files hit a scan limit, first %s; see coverage\n", abs, n, first)
 		}
 		scan.Scope = append(scan.Scope, "code:"+abs)
 		scan.Findings = append(scan.Findings, fds...)

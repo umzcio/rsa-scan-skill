@@ -250,7 +250,7 @@ the report always shows coverage next to the totals. Each skipped file or
 target carries one reason from a closed set: `excluded-dir`,
 `type-not-claimed`, `unreadable`, `needs-elevation`, `encrypted`,
 `too-large`, `binary`, `symlink`, `malformed`, `unreachable`, `refused`,
-`timeout`, `not-detectable-v1` and `not-testable-this-build`.
+`timeout`, `match-limit`, `not-detectable-v1` and `not-testable-this-build`.
 
 ### One machine per report
 
@@ -273,14 +273,21 @@ architecture; there is no merging of inventories across hosts in v1.
   `dpkg-query` or `rpm -q`, and on macOS `/usr/bin/security`. Each comes
   from a fixed system path, never from `PATH`, and runs without a shell,
   with empty input and a 10-second timeout.
-- **No private-key material in any output.** An unencrypted private key is
-  parsed in memory only to learn its algorithm and size; the CBOM, report and
+- **No private-key material in any output.** Only the public half of an
+  unencrypted private key is read, to learn its algorithm and size; the CBOM, report and
   terminal output carry only the path, algorithm, size and public-key
   fingerprint. Evidence excerpts are redacted (PEM private-key blocks,
   password, passphrase, secret, API key and token values in the common
   assignment syntaxes, string literals on a crypto call's line other than
-  the one the detector matched, long base64 strings), have control and
-  invisible characters escaped, and are capped at 200 characters.
+  the algorithm name the detector matched, long base64 strings, runs of
+  numeric byte values), have control and invisible characters escaped, and
+  are capped at 200 characters. A line whose string boundaries are unclear
+  (raw or triple-quoted strings, a stray quote) is not shown: its evidence is
+  the matched call and algorithm alone.
+- **Bounded on hostile input.** The detectors get 30 seconds per file, list
+  at most 100 findings of one kind per file and 200,000 per scanned root,
+  and a failure in one file costs that file only. Each case is recorded in
+  coverage (`timeout`, `match-limit`, `unreadable`).
 - **Only named targets.** Live scans contact exactly the hosts given with
   `--live` or `--targets`, one at a time, with a 5-second timeout per
   handshake and at most eight TLS handshakes per target. There is no

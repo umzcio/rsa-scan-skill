@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"rsascan/internal/finding"
 )
@@ -152,5 +154,43 @@ func TestDetectConfigSSHListModifiers(t *testing.T) {
 	want := []string{"diffie-hellman-group14-sha1", "ecdh-sha2-nistp384", "ssh-dss", "ssh-rsa"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+// One huge list line is handled in time linear in its length, and a setting
+// listed many times is one finding.
+func TestDetectConfigHugeListLine(t *testing.T) {
+	line := "ssl_ecdh_curve " + strings.Repeat("P-256:", 300_000) + "secp384r1;\n"
+	start := time.Now()
+	got := DetectConfig(File{Rel: "nginx.conf", Data: []byte(line), Kind: "config:nginx"})
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v", d)
+	}
+	if len(got) != 2 || got[0].Curve != "P-256" || got[1].Curve != "P-384" {
+		t.Errorf("%d findings, want P-256 and P-384 once each", len(got))
+	}
+}
+
+// A key written inline where a HostKey path belongs reaches no attribute, and
+// list entries that are not algorithm names are not stored.
+func TestDetectConfigAttrsRedacted(t *testing.T) {
+	marker := "MARKERb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZWQyNTUxOQ/rsaMARKER"
+	data := []byte("hostkey = \"" + marker + "\"\nKexAlgorithms ecdh-sha2-nistp256\x1b[31m,ecdh-sha2-nistp384\n")
+	got := DetectConfig(File{Rel: "app.conf", Data: data, Kind: "config:sshd_config"})
+	if len(got) != 2 {
+		t.Fatalf("%d findings: %+v", len(got), got)
+	}
+	for _, f := range got {
+		for k, v := range f.Attrs {
+			if strings.Contains(v, "MARKER") || strings.Contains(v, "\x1b") {
+				t.Errorf("attr %s=%q", k, v)
+			}
+		}
+		if strings.Contains(f.Evidence, "MARKER") {
+			t.Errorf("evidence %q", f.Evidence)
+		}
+	}
+	if got[1].Attrs["setting"] != "ecdh-sha2-nistp384" {
+		t.Errorf("setting: %+v", got[1].Attrs)
 	}
 }
