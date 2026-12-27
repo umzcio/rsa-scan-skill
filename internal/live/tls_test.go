@@ -138,8 +138,15 @@ func opts(p rules.Profile) ProbeOptions {
 	return ProbeOptions{Timeout: 2 * time.Second, Profile: p}
 }
 
+// The test servers name their groups: which classical curve a default Go
+// server picks has changed between Go releases.
+var (
+	pqGroups        = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024, tls.X25519}
+	classicalGroups = []tls.CurveID{tls.X25519}
+)
+
 func TestProbeTLSPQServer(t *testing.T) {
-	tgt := tlsServer(t, &tls.Config{})
+	tgt := tlsServer(t, &tls.Config{CurvePreferences: pqGroups})
 	path := tgt.Addr()
 	fs, skips := ProbeTLS(context.Background(), tgt, opts(rules.General))
 	checkSkips(t, skips, path)
@@ -607,7 +614,7 @@ func kexOnly(t *testing.T, fs []finding.Finding) finding.Finding {
 }
 
 func TestProbeTLSKexLegacyOnlyServer(t *testing.T) {
-	tgt := tlsServer(t, &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11})
+	tgt := tlsServer(t, &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11, CurvePreferences: classicalGroups})
 	fs, skips := ProbeTLS(context.Background(), tgt, opts(rules.General))
 	checkSkips(t, skips, tgt.Addr())
 	k := kexOnly(t, fs)
@@ -637,7 +644,7 @@ func TestProbeTLSRSAKeyTransportTLS10(t *testing.T) {
 }
 
 func TestProbeTLSKexTLS12ECDHE(t *testing.T) {
-	tgt := tlsServer(t, &tls.Config{MaxVersion: tls.VersionTLS12})
+	tgt := tlsServer(t, &tls.Config{MaxVersion: tls.VersionTLS12, CurvePreferences: classicalGroups})
 	fs, skips := ProbeTLS(context.Background(), tgt, opts(rules.General))
 	checkSkips(t, skips, tgt.Addr())
 	k := kexOnly(t, fs)
